@@ -79,6 +79,16 @@ h2{font-size:20px;margin:26px 0 12px}
 .seasons{display:flex;gap:6px;flex-wrap:wrap;margin:18px 0 10px}
 .seasons button{background:var(--panel2);border:0;color:var(--text);padding:6px 14px;border-radius:16px}
 .seasons button.on{background:var(--accent)}
+.epsec{background:var(--bg);margin-top:22px;position:relative;z-index:1}
+.epsec h2{margin-top:0}
+.eplist{display:flex;gap:6px;flex-wrap:wrap}
+.eplist .ep{background:var(--panel2);border:0;color:var(--text);padding:6px 14px;border-radius:16px;font:inherit;position:relative;overflow:hidden}
+.eplist .ep:hover,.eplist .ep:focus-visible{background:#343843;outline:2px solid var(--accent)}
+.eplist .ep.seen{color:var(--muted)}
+.eplist .ep[style*="--pct"]{background:linear-gradient(90deg,rgba(82,181,75,.55) var(--pct),var(--panel2) var(--pct))}
+.epinfo{background:var(--panel);border-radius:10px;padding:14px 18px;margin-top:14px;max-width:820px;line-height:1.5;min-height:64px}
+.epinfo b{display:block;margin-bottom:4px}
+.epinfo div{color:#ccd0d8;font-size:14px}
 .list{display:flex;flex-direction:column;gap:2px;margin-top:8px}
 .item{display:flex;align-items:center;gap:14px;background:var(--panel);border:0;color:var(--text);padding:11px 14px;border-radius:6px;text-align:left;width:100%}
 .item:hover{background:var(--panel2)}
@@ -720,11 +730,22 @@ function renderDetail(item, keep){
       <h1>${esc(m && m.title || item.title)}</h1>${m ? metaBlock(m, item) : ""}<div class="meta">${esc(item.year ? item.year + " · " : "")}${seasons.length} temporada${seasons.length > 1 ? "s" : ""} · ${item.eps.length} episodios</div>
       <button class="btn" data-play="${esc((next ? next.ep : item.eps[0]).id)}">▶ ${next ? `Seguir: T${next.ep.season} E${next.ep.ep}` : "Empezar"}</button>
       <div class="seasons">${seasons.map(s => `<button data-season="${s}" class="${s === item._season ? "on" : ""}">${s === 0 ? "Especiales" : "Temporada " + s}</button>`).join("")}</div>
-      <div class="list">${item.eps.filter(e => e.season === item._season).map(e => {
-        const p = progOf(e.entry.path);
-        const te = sd && sd.eps.find(x => x.n === e.ep), generic = /^Episodio \d+$/.test(e.title);
-        return `<button class="item" data-play="${esc(e.id)}"><span class="n">${e.ep || ""}</span><span class="t">${esc(te && te.name && generic ? te.name : e.title)}${te && te.overview ? `<span class="eo">${esc(te.overview.length > 180 ? te.overview.slice(0, 177) + "…" : te.overview)}</span>` : ""}</span>${p ? (p.done ? '<span class="seen">✓</span>' : `<span class="p"><i style="width:${p.t / p.d * 100}%"></i></span>`) : ""}</button>`;
-      }).join("")}</div></div></div></div>${m ? castHTML(m) : ""}`;
+      </div></div></div>
+      ${(() => {
+        const eps = item.eps.filter(e => e.season === item._season);
+        EPINFO = {};
+        const info = e => { const te = sd && sd.eps.find(x => x.n === e.ep), generic = /^Episodio \d+$/.test(e.title);
+          return { id: e.id, tag: `${e.season === 0 ? "Especial" : "T" + e.season} · E${e.ep || "?"}`, name: (te && te.name && generic) ? te.name : (generic ? "" : e.title), ov: (te && te.overview) || "" }; };
+        eps.forEach(e => EPINFO[e.id] = info(e));
+        const nextEp = next && eps.includes(next.ep) ? next.ep : eps[0];
+        const pills = eps.map(e => {
+          const pr = progOf(e.entry.path), pct = pr && !pr.done ? Math.round(pr.t / pr.d * 100) : 0, i = EPINFO[e.id];
+          return `<button class="ep${pr && pr.done ? " seen" : ""}" data-play="${esc(e.id)}" title="${esc(i.name)}"${pct ? ` style="--pct:${pct}%"` : ""}>${pr && pr.done ? "✓ " : ""}${e.ep ? "Episodio " + e.ep : esc(i.name || "Episodio")}</button>`;
+        }).join("");
+        return `<div class="epsec"><h2>${item._season === 0 ? "Especiales" : "Temporada " + item._season} <span class="cs">(${eps.length} episodio${eps.length > 1 ? "s" : ""})</span></h2>
+          <div class="eplist">${pills}</div><div class="epinfo" id="epInfo">${nextEp ? epInfoHTML(EPINFO[nextEp.id]) : ""}</div></div>`;
+      })()}
+      ${m ? castHTML(m) : ""}`;
   } else if (item.kind === "album") {
     h += `<div class="detail sqd"><div class="poster">${posterHTML(item, item.artist)}</div><div class="info">
       <h1>${esc(item.title)}</h1><div class="meta">${esc([item.artist, item.year, item.tracks.length + " canciones"].filter(Boolean).join(" · "))}</div>
@@ -746,6 +767,10 @@ function renderDetail(item, keep){
     });
   }
 }
+let EPINFO = {};
+function epInfoHTML(i){ if (!i) return ""; return `<b>${esc(i.tag)}${i.name ? " · " + esc(i.name) : ""}</b>${i.ov ? `<div>${esc(i.ov)}</div>` : '<div class="cs">Sin sinopsis.</div>'}`; }
+main.addEventListener("mouseover", e => { const b = e.target.closest(".ep"); if (b && EPINFO[b.dataset.play]) { const el = $("#epInfo"); if (el) el.innerHTML = epInfoHTML(EPINFO[b.dataset.play]); } });
+main.addEventListener("focusin", e => { const b = e.target.closest(".ep"); if (b && EPINFO[b.dataset.play]) { const el = $("#epInfo"); if (el) el.innerHTML = epInfoHTML(EPINFO[b.dataset.play]); } });
 function fmt(s){ s = Math.floor(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(x).padStart(2, "0"); }
 
 main.addEventListener("change", e => {
