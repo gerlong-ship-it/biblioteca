@@ -738,6 +738,7 @@ function renderWelcome(){
     <h1>Tu biblioteca</h1>
     <p>${CAN_LOCAL ? "Añade las carpetas donde guardas tus películas y series: del equipo o de Dropbox. Puedes añadir todas las que quieras. Nada se sube a internet." : "Conecta tu Dropbox para leer tus .strm y películas. Nada se sube a internet."}</p>
     <div class="btns" id="wbtns">${has ? '<button class="btn" id="openLib">Abrir mi biblioteca</button>' : ""}${CAN_LOCAL ? `<button class="btn ${has ? "ghost" : ""}" id="pick">Elegir carpeta</button>` : ""}<button class="btn ghost" id="dbxOpen">☁ ${lsGet(DK.ref) ? "Añadir carpeta de Dropbox" : "Conectar con Dropbox"}</button></div>
+    ${view === "home" ? '<p class="cs" style="max-width:560px;margin:18px auto 0"><b>¿Antes tenías carpetas y ahora no salen?</b> Cada sitio guarda sus datos aparte: <b>Safari</b> y el <b>icono de la pantalla de inicio</b> no comparten nada. Si estás en Safari, abre mejor el icono con el que la usabas. Si de verdad se borraron, vuelve a conectar Dropbox y añade tus carpetas con «📁 Carpetas». Personal no toca estas carpetas.</p>' : ""}
     <div class="tips"><b>Para que quede bonito:</b><br>
     · Películas: <code>Películas/Interstellar (2014)/Interstellar (2014).mp4</code><br>
     · Series: <code>Series/Breaking Bad/Season 01/Breaking Bad S01E01.mp4</code><br>
@@ -1484,7 +1485,7 @@ $("#settings").addEventListener("click", e => { if (e.target.id === "settings") 
 function toast(m){ const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 3500); }
 
 /* ---------- Versión y actualización ---------- */
-const APP_VERSION = "2026-12-02 h";
+const APP_VERSION = "2026-12-02 i";
 async function checkUpdate(msgEl){
   const say = t => { if (msgEl) msgEl.textContent = t; };
   try {
@@ -1646,7 +1647,7 @@ async function pvImportText(txt, pw, merge){
   let rec; try { rec = JSON.parse(txt); } catch(e) { throw new Error("formato"); } if (!rec || !rec.salt || !rec.iv || !rec.data) throw new Error("formato");
   const key = await pvDerive(pw, rec.salt, rec.iter || 250000);
   const obj = pvNorm(await pvOpen(key, rec));
-  if (!merge) { PVKEY = key; PVSALT = rec.salt; PVITER = rec.iter || 250000; obj.sources = obj.sources.filter(x => x.type === "dropbox"); PV = obj; }
+  if (!merge) { PVKEY = key; PVSALT = rec.salt; PVITER = rec.iter || 250000; const lost = obj.sources.filter(x => x.type !== "dropbox").length; obj.sources = obj.sources.filter(x => x.type === "dropbox"); PV = obj; if (lost) setTimeout(() => toast("La copia traía " + lost + " carpeta" + (lost > 1 ? "s" : "") + " del equipo: no viajan. Añade la carpeta de Personal desde Dropbox."), 600); }
   else {
     Object.assign(PV.items, obj.items); Object.assign(PV.prog, obj.prog); Object.assign(PV.actors, obj.actors);
     for (const s of obj.sources) if (s.type === "dropbox" && !PV.sources.some(x => x.type === "dropbox" && normFolder(x.path).toLowerCase() === normFolder(s.path).toLowerCase())) PV.sources.push({ ...s, id: newId() });
@@ -1685,7 +1686,13 @@ async function pvScan(manual){
   PBUSY = false;
   if (PV !== P) return;
   const { movies, series } = parse(all);
-  const prep = it => { it.pers = 1; it.id = "P" + it.id; it.pkey = it.kind === "series" ? it.id.slice(1) : "m:" + it.entry.path.replace(/^§P[^/]*\//, ""); it.ed = P.items[it.pkey] || null; };
+  const leaf = k => k.slice(2).slice(k.slice(2).lastIndexOf("/") + 1).toLowerCase(), byLeaf = new Map();
+  for (const k of Object.keys(P.items)) if (k.startsWith("m:")) { const l = leaf(k); byLeaf.set(l, byLeaf.has(l) ? null : k); }
+  const prep = it => {
+    it.pers = 1; it.id = "P" + it.id; it.pkey = it.kind === "series" ? it.id.slice(1) : "m:" + it.entry.path.replace(/^§P[^/]*\//, "");
+    if (!P.items[it.pkey] && it.kind !== "series") { const alt = byLeaf.get(leaf(it.pkey)); if (alt && P.items[alt]) { P.items[it.pkey] = P.items[alt]; delete P.items[alt]; } }
+    it.ed = P.items[it.pkey] || null;
+  };
   movies.forEach(prep); series.forEach(s => { prep(s); s.eps.forEach(e => { e.id = "P" + e.id; e.pers = 1; }); });
   PERS = { movies, series, issues };
   stack = stack.map(x => x.pers ? findById(x.id) : x).filter(Boolean);
@@ -1721,7 +1728,7 @@ function renderPersonal(){
   }
   let h = `<div class="phead"><h2 style="margin:0">🔒 Personal</h2><span class="grow"></span><button class="btn ghost" data-pa="alist">👥 Actores</button><button class="btn ghost" data-pa="man">⚙ Carpetas y copia</button><button class="btn ghost" data-pa="lock">🔒 Bloquear ahora</button></div>`;
   if (PERS.issues.length) h += `<div class="hint" style="margin-top:14px"><span>No pude leer: <b>${PERS.issues.map(i => esc(pIssue(i))).join("; ")}</b>.</span><button class="btn" data-pa="rescan">Reintentar</button></div>`;
-  if (!PV.sources.length) h += `<div class="empty" style="margin-top:30px"><p>Todavía no has enlazado ninguna carpeta a Personal.</p><div class="btns"><button class="btn" data-pa="addsrc">+ Añadir carpeta a Personal</button></div></div>`;
+  if (!PV.sources.length) { const n = Object.keys(PV.items).length; h += `<div class="empty" style="margin-top:30px"><p>${n ? `Tienes <b>${n} ficha${n === 1 ? "" : "s"} guardada${n === 1 ? "" : "s"}</b> (carátulas, reparto, notas), pero falta la carpeta de Personal en este dispositivo. Las carpetas del equipo no viajan en la copia: añade la carpeta equivalente desde Dropbox y las fichas reaparecerán solas.` : "Todavía no has enlazado ninguna carpeta a Personal."}</p><div class="btns"><button class="btn" data-pa="addsrc">☁ Añadir carpeta de Personal desde Dropbox</button></div></div>`; }
   else if (!PERS.movies.length && !PERS.series.length) h += `<p class="cs" style="margin-top:20px">No encontré vídeos ni .strm en tus carpetas de Personal.</p>`;
   else {
     h += `<input id="pfilter" type="search" placeholder="Buscar en Personal (título, actor, etiqueta)…" autocomplete="off" style="width:100%;max-width:420px;margin-top:14px">`;
@@ -1860,7 +1867,7 @@ main.addEventListener("click", async e => {
   if (a === "man") { PMAN = true; return render(); }
   if (a === "back") { PMAN = false; return render(); }
   if (a === "rescan") { PERS = null; return render(); }
-  if (a === "addsrc") { $("#srcKind").value = "personal"; $("#srcMsg").textContent = "🔒 Esta carpeta irá a Personal."; return openSettings("", "src"); }
+  if (a === "addsrc") { $("#srcKind").value = "personal"; $("#srcMsg").textContent = "🔒 Esta carpeta irá a Personal."; openSettings("", "src"); setTimeout(() => { if (lsGet(DK.ref)) $("#srcBrowse").click(); }, 150); return; }
   if (a === "edit") { const t = stack[stack.length - 1]; if (t) startEdit(t); return; }
   if (a === "actorOpen") { stack.push({ kind: "pactor", pers: 1, id: "PA:" + b.dataset.k, key: b.dataset.k }); return render(); }
   if (a === "alist") { PLIST = true; return render(); }
