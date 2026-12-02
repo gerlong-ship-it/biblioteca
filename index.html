@@ -1537,15 +1537,17 @@ document.addEventListener("visibilitychange", () => { if (!PV) return; if (docum
 /* ---- formulario de contraseña (pantalla y ventana) ---- */
 async function pvForm(box, done){
   const exists = !!(await idbGet(PV_KEY));
-  const imp = `<details><summary class="cs" style="cursor:pointer">Ya tengo un archivo de copia de seguridad</summary>
+  const imp = `<details><summary class="cs" style="cursor:pointer">Ya tengo un archivo de copia de seguridad (importar)</summary>
+    ${exists ? '<p class="cs">Ojo: importar <b>reemplaza</b> lo que hay guardado ahora en este dispositivo por el contenido de la copia.</p>' : ""}
     <label>Contraseña de esa copia<input type="password" class="ipw" autocomplete="off"></label>
     <div class="btns"><button class="btn ghost ifile">Elegir archivo y restaurar…</button><input type="file" class="ifin" accept=".mbp,application/json" hidden></div></details>`;
   box.innerHTML = exists ? `<div class="pf"><h2>🔒 Personal</h2><p class="cs">Zona protegida. Escribe tu contraseña para entrar.</p>
     <label>Contraseña<input type="password" class="pw1" autocomplete="current-password"></label>
     <div class="btns"><button class="btn go">Entrar</button></div><div class="pmsg cs"></div>
-    <details><summary class="cs" style="cursor:pointer">¿Olvidaste la contraseña?</summary>
-    <p class="cs">No se puede recuperar: así es como protege. Solo puedes borrar todo lo de Personal y empezar de cero (las carpetas y archivos originales no se tocan).</p>
-    <button class="btn ghost wipe">Borrar todo lo de Personal</button></details></div>`
+    ${imp}
+    <details><summary class="cs" style="cursor:pointer">Olvidé mi contraseña / empezar de cero en este dispositivo</summary>
+    <p class="cs">La contraseña no se puede recuperar: así es como protege. Puedes borrar todo lo de Personal <b>solo de este navegador</b> y empezar de cero (o importar una copia). Tus carpetas y archivos originales no se tocan, y lo de otros dispositivos tampoco.</p>
+    <button class="btn ghost wipe">Borrar Personal de este dispositivo</button></details></div>`
   : `<div class="pf"><h2>🔒 Crear tu zona Personal</h2><p class="cs">Elige una contraseña. Se te pedirá cada vez que entres, y se vuelve a bloquear sola al salir, recargar o dejarla un rato sin tocar.</p>
     <label>Contraseña (mínimo 6 caracteres)<input type="password" class="pw1" autocomplete="new-password"></label>
     <label>Repítela<input type="password" class="pw2" autocomplete="new-password"></label>
@@ -1570,10 +1572,15 @@ async function pvForm(box, done){
   box.querySelectorAll("input[type=password]").forEach(i => i.addEventListener("keydown", e => { if (e.key === "Enter") go(); }));
   if ($$(".wipe")) $$(".wipe").onclick = async e => {
     if (!PWIPE) { PWIPE = true; e.target.textContent = "Pulsa otra vez para borrar definitivamente"; return; }
-    PWIPE = false; await idbDelP(PV_KEY); toast("Personal borrado. Puedes crear una contraseña nueva."); pvForm(box, done);
+    PWIPE = false; await idbDelP(PV_KEY); toast("Personal borrado de este dispositivo. Crea una contraseña nueva o importa una copia."); pvForm(box, done);
   };
   if ($$(".ifile")) {
-    $$(".ifile").onclick = () => { if (!$$(".ipw").value) { msg.textContent = "Escribe primero la contraseña de la copia."; return; } $$(".ifin").click(); };
+    let impOk = !exists;
+    $$(".ifile").onclick = () => {
+      if (!$$(".ipw").value) { msg.textContent = "Escribe primero la contraseña de la copia."; return; }
+      if (!impOk) { impOk = true; msg.textContent = "Se reemplazará lo guardado en este dispositivo. Pulsa otra vez «Elegir archivo» para continuar."; return; }
+      $$(".ifin").click();
+    };
     $$(".ifin").onchange = async e => {
       const f = e.target.files[0]; if (!f) return;
       try { msg.textContent = "Restaurando…"; await pvImportText(await f.text(), $$(".ipw").value, false); pvTouch(); done(true); }
