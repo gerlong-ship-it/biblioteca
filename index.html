@@ -214,6 +214,11 @@ a.btn{text-decoration:none;display:inline-block}
 .ovl .box{background:var(--panel);border-radius:12px;padding:22px 26px;max-width:460px;width:100%;max-height:92vh;overflow:auto}
 .pbg{position:absolute;inset:0;background-size:cover;background-position:center}
 .pbg:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(16,17,20,.92),rgba(16,17,20,.55) 60%,rgba(16,17,20,.3)),linear-gradient(transparent 55%,#101114)}
+label.btn{display:inline-block;text-align:center}
+.filebtn{position:relative;overflow:hidden;cursor:pointer}
+.filebtn input[type=file]{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:200px}
+.filebtn.off{opacity:.45}
+.filebtn.off input{pointer-events:none}
 button.pill{font:inherit;text-align:left;cursor:pointer}
 .hero2 .ov{white-space:pre-line}
 </style>
@@ -1481,7 +1486,7 @@ $("#settings").addEventListener("click", e => { if (e.target.id === "settings") 
 function toast(m){ const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 3500); }
 
 /* ---------- Versión y actualización ---------- */
-const APP_VERSION = "2026-12-02 e";
+const APP_VERSION = "2026-12-02 f";
 async function checkUpdate(msgEl){
   const say = t => { if (msgEl) msgEl.textContent = t; };
   try {
@@ -1560,7 +1565,8 @@ async function pvForm(box, done){
   const imp = `<details><summary class="cs" style="cursor:pointer">Ya tengo un archivo de copia de seguridad (importar)</summary>
     ${exists ? '<p class="cs">Ojo: importar <b>reemplaza</b> lo que hay guardado ahora en este dispositivo por el contenido de la copia.</p>' : ""}
     <label>Contraseña de esa copia<input type="password" class="ipw" autocomplete="off"></label>
-    <div class="btns"><button class="btn ghost ifile">Elegir archivo y restaurar…</button><input type="file" class="ifin" hidden></div></details>`;
+    ${exists ? '<label style="display:flex;gap:10px;align-items:flex-start"><input type="checkbox" class="irep" style="width:auto;margin-top:4px"><span>Entiendo que se reemplaza lo guardado en este dispositivo.</span></label>' : ""}
+    <div class="btns"><label class="btn ghost filebtn ifile off">📂 Elegir archivo y restaurar…<input type="file" class="ifin" disabled></label></div><p class="cs ihint">Escribe la contraseña de la copia${exists ? " y marca la casilla" : ""} para activar el botón.</p></details>`;
   box.innerHTML = exists ? `<div class="pf"><h2>🔒 Personal</h2><p class="cs">Zona protegida. Escribe tu contraseña para entrar.</p>
     <label>Contraseña<input type="password" class="pw1" autocomplete="current-password"></label>
     <div class="btns"><button class="btn go">Entrar</button></div><div class="pmsg cs"></div>
@@ -1595,12 +1601,8 @@ async function pvForm(box, done){
     PWIPE = false; await idbDelP(PV_KEY); toast("Personal borrado de este dispositivo. Crea una contraseña nueva o importa una copia."); pvForm(box, done);
   };
   if ($$(".ifile")) {
-    let impOk = !exists;
-    $$(".ifile").onclick = () => {
-      if (!$$(".ipw").value) { msg.textContent = "Escribe primero la contraseña de la copia."; return; }
-      if (!impOk) { impOk = true; msg.textContent = "Se reemplazará lo guardado en este dispositivo. Pulsa otra vez «Elegir archivo» para continuar."; return; }
-      $$(".ifin").click();
-    };
+    const sync = () => { const on = !!$$(".ipw").value && (!exists || $$(".irep").checked); $$(".ifin").disabled = !on; $$(".ifile").classList.toggle("off", !on); $$(".ihint").style.display = on ? "none" : ""; };
+    $$(".ipw").addEventListener("input", sync); if ($$(".irep")) $$(".irep").addEventListener("change", sync);
     $$(".ifin").onchange = async e => {
       const f = e.target.files[0]; if (!f) return;
       try { msg.textContent = "Restaurando…"; await pvImportText(await f.text(), $$(".ipw").value, false); pvTouch(); done(true); }
@@ -1784,7 +1786,7 @@ function startEdit(it){
 function imgField(name, label, hint){
   const v = PDRAFT[name];
   return `<div class="imgf"><div style="margin-top:14px;color:#ccd0d8">${label}</div><div class="imgrow"><div class="prev ${name}">${v ? `<img alt="" src="${esc(v)}">` : "Sin imagen"}</div><div class="imgctl">
-    <button class="btn ghost" data-pa="pick" data-f="${name}">📷 Subir imagen…</button><input type="file" accept="image/*" hidden data-file="${name}">
+    <label class="btn ghost filebtn">📷 Subir imagen…<input type="file" accept="image/*" data-file="${name}"></label>
     <input type="text" placeholder="…o pega aquí su dirección (https://…)" data-url="${name}" value="${/^https?:/i.test(v) ? esc(v) : ""}" autocomplete="off" autocapitalize="off">
     <button class="btn ghost" data-pa="rmimg" data-f="${name}">Quitar</button><span class="cs">${hint}</span></div></div></div>`;
 }
@@ -1792,7 +1794,7 @@ function castRows(){
   return PDRAFT.cast.map((c, i) => `<div class="crow" data-ci="${i}"><div class="av">${c.p ? `<img alt="" src="${esc(c.p)}">` : "👤"}</div><div class="cmid">
     <input type="text" class="cn" placeholder="Nombre del actor" value="${esc(c.n)}"><input type="text" class="cr" placeholder="Papel (opcional)" value="${esc(c.r)}">
     <input type="text" class="cu" placeholder="Foto: dirección https://… (opcional)" value="${/^https?:/i.test(c.p) ? esc(c.p) : ""}" autocapitalize="off"></div>
-    <div class="cbtn"><button class="btn ghost" data-pa="cphoto" data-i="${i}">📷 Foto</button><input type="file" accept="image/*" hidden data-cfile="${i}"><button class="btn ghost" data-pa="cdel" data-i="${i}">✕</button></div></div>`).join("") || '<p class="cs">Todavía no hay actores.</p>';
+    <div class="cbtn"><label class="btn ghost filebtn">📷 Foto<input type="file" accept="image/*" data-cfile="${i}"></label><button class="btn ghost" data-pa="cdel" data-i="${i}">✕</button></div></div>`).join("") || '<p class="cs">Todavía no hay actores.</p>';
 }
 function renderPersEdit(){
   const it = PEDITING, d = PDRAFT;
@@ -1834,7 +1836,7 @@ function renderPersManage(){
     <p class="cs">Guarda un archivo cifrado con todo lo que has editado y tu progreso. Sirve para pasarlo del ordenador al iPad (o para tener una copia). Solo se abre con tu contraseña.</p>
     <div class="btns"><button class="btn" data-pa="export">⬇ Exportar copia</button></div>
     <label>Para importar: contraseña de la copia<input type="password" id="pimpw" autocomplete="off"></label>
-    <div class="btns"><button class="btn ghost" data-pa="import">⬆ Importar copia…</button><input type="file" id="pimpf" hidden></div>
+    <div class="btns"><label class="btn ghost filebtn off" id="pimpl">⬆ Importar copia…<input type="file" id="pimpf" disabled></label></div><p class="cs">Escribe la contraseña de la copia para activar el botón.</p>
     <h3 style="margin-top:26px">Cambiar contraseña</h3>
     <label>Contraseña nueva (mínimo 6)<input type="password" id="pnp1" autocomplete="new-password"></label><label>Repítela<input type="password" id="pnp2" autocomplete="new-password"></label>
     <div class="btns"><button class="btn ghost" data-pa="chpw">Cambiar contraseña</button></div>
@@ -1868,7 +1870,6 @@ main.addEventListener("click", async e => {
   if (a === "cphoto") return main.querySelector(`input[data-cfile="${b.dataset.i}"]`).click();
   if (a === "rmsrc") { PV.sources = PV.sources.filter(x => x.id !== b.dataset.id); await idbDelP("src:" + b.dataset.id); await pvSaveNow(); PERS = null; return render(); }
   if (a === "export") { await pvExport(); return pmMsg("Copia exportada: Personal-respaldo.json (cifrada)."); }
-  if (a === "import") { if (!$("#pimpw").value) return pmMsg("Escribe primero la contraseña de la copia."); return $("#pimpf").click(); }
   if (a === "chpw") {
     const p1 = $("#pnp1").value; if (p1.length < 6) return pmMsg("Mínimo 6 caracteres."); if (p1 !== $("#pnp2").value) return pmMsg("No coinciden.");
     pmMsg("Cambiando…"); const salt = b64(crypto.getRandomValues(new Uint8Array(16))); PVKEY = await pvDerive(p1, salt, PVITER); PVSALT = salt; await pvSaveNow(); return pmMsg("✅ Contraseña cambiada.");
@@ -1898,6 +1899,7 @@ main.addEventListener("change", async e => {
   } catch(err) { toast("No pude leer esa imagen."); }
 });
 main.addEventListener("input", e => {
+  if (e.target.id === "pimpw") { const on = !!e.target.value; $("#pimpf").disabled = !on; $("#pimpl").classList.toggle("off", !on); }
   if (e.target.id === "pfilter") { PFILTER = e.target.value; persFilter(); }
   if (e.target.id === "afilter") { const q = norm(e.target.value); main.querySelectorAll(".pill[data-q]").forEach(p => p.style.display = !q || p.dataset.q.includes(q) ? "" : "none"); }
 });
@@ -1939,7 +1941,7 @@ function renderActorEdit(){
     <label>Nombre<input type="text" id="a_name" value="${esc(d.name)}"></label>
     <p class="cs" style="margin-top:-6px">Si lo cambias por el nombre de otro actor que ya tienes, los dos se <b>fusionan</b> en uno (y todas sus películas pasan a ese nombre).</p>
     <div class="imgf"><div style="margin-top:14px;color:#ccd0d8">Foto</div><div class="imgrow"><div class="prev poster">${v ? `<img alt="" src="${esc(v)}">` : "Sin foto"}</div><div class="imgctl">
-    <button class="btn ghost" data-pa="apick">📷 Subir imagen…</button><input type="file" accept="image/*" hidden data-afile="1">
+    <label class="btn ghost filebtn">📷 Subir imagen…<input type="file" accept="image/*" data-afile="1"></label>
     <input type="text" placeholder="…o pega aquí su dirección (https://…)" data-aurl="1" value="${/^https?:/i.test(v) ? esc(v) : ""}" autocomplete="off" autocapitalize="off">
     <button class="btn ghost" data-pa="armimg">Quitar</button></div></div></div>
     <label>Biografía o notas<textarea id="a_bio" rows="7">${esc(d.bio)}</textarea></label>
