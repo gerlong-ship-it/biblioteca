@@ -15,6 +15,9 @@ header{padding-top:calc(12px + env(safe-area-inset-top))!important}
 @media (hover:none){#search{font-size:16px}.btn{padding:11px 18px}nav button{padding:10px 14px}}
 #settings .sec{border-top:1px solid #333840;margin-top:22px;padding-top:6px}
 #dbxLink{display:inline-block;margin:4px 0 10px}
+.srow{display:flex;align-items:center;gap:10px;background:var(--panel2);border-radius:8px;padding:8px 10px;margin:6px 0;flex-wrap:wrap}
+.srow .si{font-size:18px}.srow .sn{flex:1;min-width:140px}.srow .sn b{display:block}.srow select{width:auto!important;margin:0!important;padding:6px 8px!important}
+.srow .btn{padding:6px 12px}
 :root{--bg:#101114;--panel:#1a1c21;--panel2:#24272e;--text:#eceef2;--muted:#9aa0ab;--accent:#52b54b;--accent2:#3d8f37}
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--text);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
@@ -199,7 +202,16 @@ a.btn{text-decoration:none;display:inline-block}
   <audio id="audio" controls></audio>
 </div>
 <div id="settings"><div class="box">
-  <h2>Ajustes · carátulas y datos</h2>
+  <h2>Ajustes</h2>
+  <div id="srcSec"><h2 style="font-size:18px">📁 Carpetas de la biblioteca</h2>
+  <p>Añade todas las carpetas que quieras: películas, series o música, del equipo o de Dropbox. Elige el <b>tipo</b> para que se clasifiquen bien (o «Detectar solo»).</p>
+  <div id="srcList"></div>
+  <label style="display:block;margin-top:14px">Tipo de la carpeta que vas a añadir<select id="srcKind"><option value="auto">Detectar solo</option><option value="movies">Películas</option><option value="series">Series</option><option value="music">Música</option></select></label>
+  <div class="btns" id="srcLocalBtns"><button class="btn" id="srcAddLocal">+ Carpeta de este equipo</button></div>
+  <label style="display:block;margin-top:10px">Carpeta de Dropbox (por ejemplo <code>/Emby/Series</code>)<input type="text" id="srcPath" placeholder="/Emby/Series" autocomplete="off" autocapitalize="off"></label>
+  <div class="btns"><button class="btn" id="srcAddDbx">+ Carpeta de Dropbox</button></div>
+  <div id="srcMsg" class="cs" style="margin-top:10px;min-height:18px"></div></div>
+  <div class="sec"><h2 style="font-size:18px">🎬 Carátulas y datos (TheMovieDB)</h2></div>
   <p>Para ver carátulas, sinopsis, reparto y notas, la biblioteca consulta <b>TheMovieDB</b> (gratis). Necesita una <b>clave personal</b> que se crea en un par de minutos:</p>
   <ol>
     <li>Entra en <a href="https://www.themoviedb.org/signup" target="_blank" rel="noopener">themoviedb.org</a> y crea una cuenta gratuita (o inicia sesión).</li>
@@ -221,7 +233,7 @@ a.btn{text-decoration:none;display:inline-block}
     <li>En la pestaña <b>Settings</b> copia la <b>App key</b> y pégala aquí abajo.</li>
   </ol>
   <label>App key de Dropbox<input type="text" id="dbxKey" placeholder="Pega aquí la App key" autocomplete="off" autocapitalize="off"></label>
-  <label>Carpeta en tu Dropbox<input type="text" id="dbxPath" placeholder="/Emby/P1" autocomplete="off" autocapitalize="off"></label>
+  <label>Primera carpeta de Dropbox a añadir (luego puedes añadir más arriba)<input type="text" id="dbxPath" placeholder="/Emby/P1" autocomplete="off" autocapitalize="off"></label>
   <a class="btn" id="dbxLink" href="#" target="_blank" rel="noopener">1. Autorizar en Dropbox ↗</a>
   <p class="cs" style="margin:0 0 8px">Se abre Dropbox, pulsas «Permitir» y te muestra un <b>código</b>. Cópialo y pégalo aquí:</p>
   <label>Código de Dropbox<input type="text" id="dbxCode" placeholder="Pega aquí el código" autocomplete="off" autocapitalize="off"></label>
@@ -241,14 +253,18 @@ const SUBS  = /\.(srt|vtt)$/i;
 const $ = s => document.querySelector(s);
 const main = $("#main");
 let FEAT = null, RAND = null, LIB = null, view = "home", query = "", stack = [];
-let rootName = "";
+let rootName = "lib";
 
 /* ---------- Progreso guardado (en este navegador) ---------- */
 const PKEY = "mibiblio.progress";
 let PROG = {};
 try { PROG = JSON.parse(localStorage.getItem(PKEY) || "{}"); } catch(e) {}
 function saveProg(){ try { localStorage.setItem(PKEY, JSON.stringify(PROG)); } catch(e) {} }
-function progOf(path){ return PROG[rootName + "|" + path]; }
+function progOf(path){
+  const v = PROG[rootName + "|" + path]; if (v) return v;
+  const i = path.indexOf("/"); if (i > 0) { const rest = path.slice(i + 1), l = PROG[path.slice(0, i) + "|" + rest]; if (l) return l;
+    for (const sc of getSources()) if (sc.type === "dropbox") { const d = PROG["dbx:" + normFolder(sc.path) + "|" + rest]; if (d) return d; } }
+}
 function setProg(path, t, d){
   const k = rootName + "|" + path;
   if (!d || !isFinite(d)) return;
@@ -265,32 +281,118 @@ function idb(){ return new Promise((res, rej) => { const r = indexedDB.open("mib
 async function idbSet(k, v){ try { const db = await idb(); db.transaction("kv","readwrite").objectStore("kv").put(v, k); } catch(e){} }
 async function idbGet(k){ try { const db = await idb(); return await new Promise(r => { const q = db.transaction("kv").objectStore("kv").get(k); q.onsuccess = () => r(q.result); q.onerror = () => r(null); }); } catch(e){ return null; } }
 
-async function pickFolder(){
+async function addLocalSource(kind){
   if (hasFSA) {
     try {
-      const h = await window.showDirectoryPicker({ id: "mibiblio", mode: "read" });
-      await idbSet("root", h);
-      ROOT = h;
-      await loadFromHandle(h);
-      return;
-    } catch(e) { if (e.name === "AbortError") return; toast("No pude abrir la carpeta con el selector avanzado (" + (e.name || "error") + "). Pruebo con el selector normal."); }
+      const h = await window.showDirectoryPicker({ id: "mibiblio-" + (kind || "auto"), mode: "read" });
+      const src = { id: newId(), type: "local", label: uniqueLabel(h.name), kind: kind || "auto" };
+      await idbSet("src:" + src.id, h);
+      saveSources([...getSources(), src]);
+      renderSrcList();
+      return loadLibrary(LIB ? "refresh" : "first", true);
+    } catch(e) { if (e.name === "AbortError") return; toast("No pude abrir la carpeta con el selector avanzado (" + (e.name || "error") + ")."); }
   }
-  $("#dirInput").click();
+  if (!hasFSA) $("#dirInput").click();
 }
+function pickFolder(){ return addLocalSource("auto"); }
 $("#dirInput").addEventListener("change", e => {
   const files = [...e.target.files];
   if (!files.length) { toast("La carpeta elegida está vacía o el navegador no dejó leerla."); return; }
   main.innerHTML = '<div id="loading">Leyendo tu biblioteca…</div>';
   rootName = files[0].webkitRelativePath.split("/")[0];
   const entries = files.map(f => ({ path: f.webkitRelativePath.split("/").slice(1).join("/"), file: f, mtime: f.lastModified || 0 }));
-  ROOT = null;
+  TEMPMODE = true;
   trackNew(entries).then(() => build(entries));
 });
-$("#changeBtn").onclick = () => CAN_LOCAL ? pickFolder() : openSettings("", true);
-if (!CAN_LOCAL) $("#changeBtn").textContent = "☁ Dropbox";
+$("#changeBtn").onclick = () => openSettings("", "src");
+$("#changeBtn").textContent = "📁 Carpetas";
 
-let ROOT = null, LASTSIG = "", LASTMT = new Map(), lastScan = Date.now(), scanning = false;
-async function scanHandle(h, progress){
+let TEMPMODE = false, LASTSIG = "", LASTMT = new Map(), lastScan = Date.now(), scanning = false, PENDING = [];
+/* ---------- Orígenes (varias carpetas) ---------- */
+const SRCKEY = "mibiblio.sources";
+function getSources(){ try { return JSON.parse(localStorage.getItem(SRCKEY) || "[]"); } catch(e) { return []; } }
+function saveSources(a){ try { localStorage.setItem(SRCKEY, JSON.stringify(a)); } catch(e) {} }
+const newId = () => Math.random().toString(36).slice(2, 8);
+function uniqueLabel(l){ const used = new Set(getSources().map(x => x.label)); let n = l || "Carpeta", i = 2; while (used.has(n)) n = (l || "Carpeta") + " (" + i++ + ")"; return n; }
+function normFolder(path){ let f = (path || "").trim().replace(/\\/g, "/").replace(/\/+$/, ""); if (f && !f.startsWith("/")) f = "/" + f; return f; }
+async function idbDel(k){ try { const db = await idb(); db.transaction("kv", "readwrite").objectStore("kv").delete(k); } catch(e){} }
+async function migrateSources(){
+  if (localStorage.getItem(SRCKEY) !== null) return;
+  const out = [];
+  if (hasFSA) { const h = await idbGet("root"); if (h) { const id = newId(); await idbSet("src:" + id, h); out.push({ id, type: "local", label: h.name, kind: "auto" }); } }
+  if (lsGet(DK.ref)) { const path = normFolder(lsGet(DK.path) || "/Emby/P1"); out.push({ id: newId(), type: "dropbox", label: uniqueLabelIn(out, path.split("/").pop() || "Dropbox"), path, kind: "auto" }); }
+  saveSources(out);
+}
+function uniqueLabelIn(list, l){ const used = new Set(list.map(x => x.label)); let n = l, i = 2; while (used.has(n)) n = l + " (" + i++ + ")"; return n; }
+async function scanSource(src, manual, progress){
+  const pre = src.label + "/";
+  let entries;
+  if (src.type === "dropbox") entries = await scanDropbox(src.path, progress);
+  else {
+    const h = await idbGet("src:" + src.id);
+    if (!h) throw Object.assign(new Error("Hay que volver a elegir esta carpeta"), { code: "nohandle" });
+    let perm = await h.queryPermission({ mode: "read" });
+    if (perm !== "granted") {
+      if (!manual) throw Object.assign(new Error("Falta permiso"), { code: "perm" });
+      perm = await h.requestPermission({ mode: "read" });
+      if (perm !== "granted") throw Object.assign(new Error("Sin permiso"), { code: "perm" });
+    }
+    entries = await scanHandle(h, progress, pre);
+  }
+  return entries.map(e => ({ ...e, path: pre + e.path, pre: 1, sk: src.kind || "auto", srcId: src.id }));
+}
+function issueText(i){
+  const e = i.e || {}, n = "«" + i.src.label + "»";
+  if (e.code === "perm") return "falta tu permiso para leer " + n;
+  if (e.code === "nohandle") return n + ": hay que volver a elegir la carpeta";
+  if (e.status === 409 && /not_found/.test(e.message || "")) return "no encuentro la carpeta " + n + " (" + i.src.path + ") en tu Dropbox";
+  if (e.code === "invalid_grant" || e.message === "nodbx") return "la conexión con Dropbox caducó (" + n + ")";
+  return n + ": " + String(e.message || e.name || "error").slice(0, 100);
+}
+async function loadLibrary(mode, manual){
+  const srcs = getSources();
+  if (!srcs.length) { if (mode === "first" || !LIB) renderWelcome(); else if (manual) openSettings("", "src"); return; }
+  if (scanning) return;
+  scanning = true; $("#refBtn").classList.add("spin");
+  if (mode === "first") main.innerHTML = '<div id="loading">Leyendo tu biblioteca…</div>';
+  else if (manual) toast("Buscando archivos nuevos…");
+  LASTMT = new Map((LIB ? [...LIB.movies, ...LIB.series.flatMap(x => x.eps)] : []).map(x => [x.entry.path, x.entry.mtime]));
+  try {
+    const all = [], issues = [];
+    for (const src of srcs) {
+      try { all.push(...await scanSource(src, manual, t => { const l = $("#loading"); if (l) l.textContent = "Leyendo «" + src.label + "»… " + t; })); }
+      catch(e) { issues.push({ src, e }); }
+    }
+    const changedIssues = JSON.stringify(issues.map(i => i.src.id)) !== JSON.stringify(PENDING.map(i => i.src.id));
+    PENDING = issues; lastScan = Date.now();
+    if (!all.length && issues.length) {
+      if (mode === "first" || !LIB) renderBlocked();
+      else if (manual) toast("No pude leer: " + issues.map(issueText).join("; "));
+      return;
+    }
+    const sig = JSON.stringify(srcs.map(x => [x.id, x.kind, x.path])) + "\n" + sigOf(all);
+    if (mode === "refresh" && LIB && !TEMPMODE && sig === LASTSIG) {
+      if (changedIssues) render();
+      if (manual) toast(issues.length ? "No pude leer: " + issues.map(issueText).join("; ") : "Todo al día: no hay archivos nuevos.");
+    } else {
+      const tr = await trackNew(all, issues.length > 0); LASTSIG = sig; TEMPMODE = false;
+      const hadLib = !!LIB && mode === "refresh";
+      build(all, hadLib ? { refresh: true } : {});
+      if (hadLib) toast("Biblioteca actualizada: " + tr.added + (tr.added === 1 ? " archivo nuevo" : " archivos nuevos") + (tr.removed ? ", " + tr.removed + " eliminado" + (tr.removed > 1 ? "s" : "") : "") + ".");
+    }
+  } catch(e) { if (manual) toast("No pude actualizar: " + (e.message || e.name)); }
+  finally { scanning = false; $("#refBtn").classList.remove("spin"); }
+}
+function renderBlocked(){
+  main.innerHTML = `<div class="empty"><h1>Casi listo</h1><p>No pude abrir tu biblioteca todavía:</p><p style="color:#e8b84a">${PENDING.map(i => esc(issueText(i))).join("<br>")}</p>
+    <div class="btns"><button class="btn" id="retry">Dar permiso y abrir</button><button class="btn ghost" id="manage">📁 Carpetas</button></div></div>`;
+  $("#retry").onclick = () => loadLibrary("first", true); $("#manage").onclick = () => openSettings("", "src");
+}
+function rescan(manual){
+  if (TEMPMODE && !getSources().length) { if (manual) { toast("Para buscar archivos nuevos, vuelve a elegir la carpeta."); pickFolder(); } return; }
+  return loadLibrary("refresh", manual);
+}
+async function scanHandle(h, progress, pre){
   const entries = []; let seen = 0;
   async function walk(dir, prefix, depth){
     if (depth > 8) return;
@@ -299,7 +401,7 @@ async function scanHandle(h, progress){
       const p = prefix ? prefix + "/" + name : name;
       if (child.kind === "directory") await walk(child, p, depth + 1);
       else if (VIDEO.test(name) || AUDIO.test(name) || IMAGE.test(name) || SUBS.test(name)) {
-        entries.push({ path: p, handle: child, mtime: LASTMT.get(p) || 0 });
+        entries.push({ path: p, handle: child, mtime: LASTMT.get((pre || "") + p) || 0 });
         if (progress && ++seen % 50 === 0) progress(seen + " archivos");
       }
     }
@@ -313,18 +415,8 @@ async function scanHandle(h, progress){
   return entries;
 }
 const sigOf = entries => entries.map(e => e.path).sort().join("\n");
-async function loadFromHandle(h){
-  rootName = h.name; ROOT = h; lsSet(DK.src, "local");
-  main.innerHTML = '<div id="loading">Leyendo tu biblioteca…</div>';
-  let entries;
-  try { entries = await scanHandle(h, t => { const l = $("#loading"); if (l) l.textContent = "Leyendo tu biblioteca… " + t; }); }
-  catch(e) { toast("Error leyendo la carpeta: " + (e.message || e.name)); renderWelcome(); return; }
-  LASTSIG = sigOf(entries); lastScan = Date.now();
-  await trackNew(entries);
-  build(entries);
-}
 /* Archivos nuevos: se recuerdan en el navegador qué archivos había la última vez */
-async function trackNew(entries){
+async function trackNew(entries, partial){
   const key = "seen:" + rootName, now = Date.now();
   const vids = entries.filter(e => VIDEO.test(e.path) || AUDIO.test(e.path));
   let seen = await idbGet(key), added = 0, removed = 0;
@@ -332,44 +424,21 @@ async function trackNew(entries){
   else {
     const cur = new Set(vids.map(e => e.path));
     for (const e of vids) if (!(e.path in seen)) { seen[e.path] = now; added++; }
-    if (cur.size >= Object.keys(seen).length * 0.5) for (const k in seen) if (!cur.has(k)) { delete seen[k]; removed++; }
+    if (!partial && cur.size >= Object.keys(seen).length * 0.5) for (const k in seen) if (!cur.has(k)) { delete seen[k]; removed++; }
   }
   await idbSet(key, seen);
   entries.forEach(e => { e.first = seen[e.path] || 0; });
   return { added, removed };
-}
-async function rescan(manual){
-  if (!ROOT || scanning) { if (manual && !ROOT) { toast("Para buscar archivos nuevos, elige la carpeta con «Carpeta»."); pickFolder(); } return; }
-  if (!ROOT.dbx) try {
-    let perm = await ROOT.queryPermission({ mode: "read" });
-    if (perm !== "granted") { if (!manual) return; perm = await ROOT.requestPermission({ mode: "read" }); if (perm !== "granted") { toast("Sin permiso para leer la carpeta."); return; } }
-  } catch(e) { if (manual) toast("No pude acceder a la carpeta. Elígela de nuevo con «Carpeta»."); return; }
-  scanning = true; $("#refBtn").classList.add("spin"); if (manual) toast("Buscando archivos nuevos…");
-  try {
-    LASTMT = new Map((LIB ? [...LIB.movies, ...LIB.series.flatMap(x => x.eps)] : []).map(x => [x.entry.path, x.entry.mtime]));
-    const entries = ROOT.dbx ? await scanDropbox() : await scanHandle(ROOT);
-    lastScan = Date.now();
-    const sig = sigOf(entries);
-    if (sig === LASTSIG) { if (manual) toast("Todo al día: no hay archivos nuevos."); }
-    else {
-      const tr = await trackNew(entries); LASTSIG = sig;
-      build(entries, { refresh: true });
-      toast("Biblioteca actualizada: " + tr.added + (tr.added === 1 ? " archivo nuevo" : " archivos nuevos") + (tr.removed ? ", " + tr.removed + " eliminado" + (tr.removed > 1 ? "s" : "") : "") + ".");
-    }
-  } catch(e) { if (manual) toast("No pude actualizar: " + (e.message || e.name)); }
-  finally { scanning = false; $("#refBtn").classList.remove("spin"); }
 }
 $("#refBtn").onclick = () => rescan(true);
 document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - lastScan > 60000) rescan(false); });
 window.addEventListener("focus", () => { if (Date.now() - lastScan > 60000) rescan(false); });
 setInterval(() => { if (!document.hidden && !$("#vplayer").classList.contains("on") && Date.now() - lastScan > 600000) rescan(false); }, 60000);
 async function autoOpen(){
-  if (lsGet(DK.src) === "dropbox" && lsGet(DK.ref)) return loadDropbox();
-  if (!hasFSA) { if (lsGet(DK.ref)) loadDropbox(); return; }
-  const h = await idbGet("root"); if (!h) { if (lsGet(DK.ref)) loadDropbox(); return; }
-  try { if (await h.queryPermission({ mode: "read" }) === "granted") await loadFromHandle(h); } catch(e) {}
+  await migrateSources();
+  if (!getSources().length) return;
+  loadLibrary("first", false);
 }
-
 const urlCache = new Map();
 async function urlOf(entry){
   if (!entry) return null;
@@ -384,7 +453,8 @@ async function textOf(entry){ if (entry.dbx) return dbxDownloadText(entry.dbx.id
 
 /* ---------- Construir biblioteca ---------- */
 function clean(s){
-  return s.replace(/\.[^.]+$/, "").replace(/\s*[{\[](?:tmdb|imdb|tvdb)[-=_ ]?[^}\]]*[}\]]/ig, "").replace(/[\s._-]*burn-?in$/i, "").replace(/[._]+/g, " ")
+  const tagged = /[{\[](?:tmdb|imdb|tvdb)/i.test(s);
+  return s.replace(/\.(?=[a-z0-9]*[a-z])[a-z0-9]{2,5}$/i, "").replace(/\s*[{\[](?:tmdb|imdb|tvdb)[-=_ ]?[^}\]]*[}\]]/ig, "").replace(/[\s._-]*burn-?in$/i, "").replace(tagged ? /_+/g : /[._]+/g, " ")
     .replace(/\b(1080p|720p|2160p|4k|x26[45]|h ?26[45]|hevc|bluray|brrip|web-?dl|webrip|dvdrip|hdtv|aac|ac3|dts|10bit|remux|proper|repack)\b.*$/i, "")
     .replace(/\s+/g, " ").trim();
 }
@@ -429,20 +499,23 @@ function build(entries, opt = {}){
   for (const e of entries) {
     const isV = VIDEO.test(e.path), isA = AUDIO.test(e.path);
     if (!isV && !isA) continue;
+    const pre = e.pre ? 1 : 0;
     const realParts = e.path.split("/");
-    const parts = realParts.filter((p, i) => i === realParts.length - 1 || !BUCKET.test(p));
-    let kind = parts.length > 1 ? kindOfTop(parts[0]) : null;
+    const parts = realParts.filter((p, i) => i === realParts.length - 1 || i < pre || !BUCKET.test(p));
+    const SK = { movies: "movie", series: "series", music: "music" };
+    let kind = SK[e.sk] || (parts.length > pre + 1 ? kindOfTop(parts[pre]) : null);
     if (isA) kind = "music";
+    else if (SK[e.sk] === "movie" || SK[e.sk] === "series") kind = SK[e.sk];
     else if (kind === "music" || !kind) kind = EP.test(baseOf(e.path)) || parts.some(p => /^(season|temporada)\s*\d+/i.test(p)) ? "series" : "movie";
     if (/sample|trailer/i.test(baseOf(e.path)) && isV) continue;
 
     if (kind === "movie") {
       const d = dirOf(e.path), folder = baseOf(d);
-      const useFolder = d && !kindOfTop(folder) && /\d{4}/.test(folder);
+      const useFolder = d && !kindOfTop(folder) && /\d{4}/.test(folder) && !(pre && d.indexOf("/") < 0);
       const ty = titleYear(useFolder ? folder : baseOf(e.path));
       movies.push({ id: "m:" + e.path, kind: "movie", added: e.first > 0 ? e.first : (e.mtime || 0), newAt: e.first || 0, tmdb: tmdbId(e.path), title: ty.title, year: ty.year, entry: e, poster: pickImg(d, [new RegExp("^" + escRe(baseOf(e.path).replace(/\.[^.]+$/, "")) + "(-poster)?\\.", "i"), ...POSTER]), subs: findSubs(e) });
     } else if (kind === "series") {
-      const top = parts.length > 1 && kindOfTop(parts[0]) ? 1 : 0;
+      const top = pre + (parts.length > pre + 1 && kindOfTop(parts[pre]) ? 1 : 0);
       let showName, showDir;
       if (parts.length - top > 1) { showName = parts[top]; showDir = realParts.slice(0, realParts.indexOf(showName) + 1).join("/"); }
       else { showName = clean(baseOf(e.path)).split(EP)[0] || "Sin nombre"; showDir = dirOf(e.path); }
@@ -461,8 +534,8 @@ function build(entries, opt = {}){
       S.eps.push({ id: "e:" + e.path, kind: "episode", added: e.first > 0 ? e.first : (e.mtime || 0), newAt: e.first || 0, season, ep, title: epTitle || (ep ? "Episodio " + ep : clean(baseOf(e.path))), entry: e, subs: findSubs(e), show: S });
     } else {
       const d = dirOf(e.path);
-      const dp = d.split("/").filter(x => x && !BUCKET.test(x));
-      const top = dp.length && kindOfTop(dp[0]) ? 1 : 0;
+      const dp = d.split("/").filter((x, i) => x && (i < pre || !BUCKET.test(x)));
+      const top = pre + (dp.length > pre && kindOfTop(dp[pre]) ? 1 : 0);
       const albumName = dp.length > top ? dp[dp.length - 1] : "Sueltas";
       const artist = dp.length - top >= 2 ? dp[dp.length - 2] : "";
       const key = d || "_";
@@ -579,8 +652,10 @@ function render(){
     const name = { movies: "Películas", series: "Series", music: "Música" }[view];
     h = `<h2>${name} <span class="cs">(${list.length})</span></h2>` + (list.length ? `<div class="grid">${list.map(x => card(x)).join("")}</div>` : `<p class="cs">Nada por aquí.</p>`);
   }
+  if (PENDING.length) h = `<div class="hint"><span>No pude leer: <b>${PENDING.map(i => esc(issueText(i))).join("; ")}</b>.</span><button class="btn" id="fixPerm">${PENDING.some(i => i.e && i.e.code === "perm") ? "Dar permiso" : "Reintentar"}</button><button class="btn ghost" onclick="openSettings('', 'src')">📁 Carpetas</button></div>` + h;
   if (!getKey() && (LIB.movies.length || LIB.series.length)) h = `<div class="hint"><span>Para ver <b>carátulas, sinopsis y reparto</b> falta conectar TheMovieDB (gratis). Se hace una sola vez.</span><button class="btn" onclick="openSettings()">Configurar</button></div>` + h;
   main.innerHTML = h;
+  if ($("#fixPerm")) $("#fixPerm").onclick = () => loadLibrary("refresh", true);
   hydrateImages(main);
   if (view === "home") {
     mountSliders(main);
@@ -589,11 +664,12 @@ function render(){
   }
 }
 function renderWelcome(){
+  const has = getSources().length > 0;
   main.innerHTML = `<div class="empty">
-    ${view !== "home" ? '<p style="color:#e8b84a;font-weight:600">Todavía no has elegido ninguna carpeta. Pulsa el botón verde «Elegir carpeta» y selecciona la carpeta con tus vídeos o tus .strm.</p>' : ""}
-    <h1>Tu biblioteca, en tu ordenador</h1>
-    <p>${CAN_LOCAL ? "Elige la carpeta donde guardas tus películas, series y música, o conéctala desde Dropbox. Nada se sube a internet." : "Conecta tu Dropbox para leer tus .strm, películas y música. Nada se sube a internet."}</p>
-    <div class="btns" id="wbtns">${CAN_LOCAL ? '<button class="btn" id="pick">Elegir carpeta</button>' : ""}<button class="btn ${CAN_LOCAL ? "ghost" : ""}" id="dbxOpen">${lsGet(DK.ref) ? "☁ Abrir mi Dropbox" : "☁ Conectar con Dropbox"}</button></div>
+    ${view !== "home" ? '<p style="color:#e8b84a;font-weight:600">Todavía no has añadido ninguna carpeta. Pulsa «Elegir carpeta» o «Conectar con Dropbox».</p>' : ""}
+    <h1>Tu biblioteca</h1>
+    <p>${CAN_LOCAL ? "Añade las carpetas donde guardas tus películas, series y música: del equipo o de Dropbox. Puedes añadir todas las que quieras. Nada se sube a internet." : "Conecta tu Dropbox para leer tus .strm, películas y música. Nada se sube a internet."}</p>
+    <div class="btns" id="wbtns">${has ? '<button class="btn" id="openLib">Abrir mi biblioteca</button>' : ""}${CAN_LOCAL ? `<button class="btn ${has ? "ghost" : ""}" id="pick">Elegir carpeta</button>` : ""}<button class="btn ghost" id="dbxOpen">☁ ${lsGet(DK.ref) ? "Añadir carpeta de Dropbox" : "Conectar con Dropbox"}</button></div>
     <div class="tips"><b>Para que quede bonito:</b><br>
     · Películas: <code>Películas/Interstellar (2014)/Interstellar (2014).mp4</code><br>
     · Series: <code>Series/Breaking Bad/Season 01/Breaking Bad S01E01.mp4</code><br>
@@ -601,23 +677,8 @@ function renderWelcome(){
     · Carátulas: pon una imagen llamada <code>poster.jpg</code> (o <code>cover.jpg</code> en música) dentro de cada carpeta.<br>
     · Subtítulos: <code>.srt</code> con el mismo nombre que el vídeo.<br>· También funcionan los archivos <code>.strm</code> (enlaces a vídeos online).</div></div>`;
   if ($("#pick")) $("#pick").onclick = pickFolder;
-  $("#dbxOpen").onclick = () => lsGet(DK.ref) ? loadDropbox() : openSettings("", true);
-  restoreButton();
-}
-async function restoreButton(){
-  if (!hasFSA) return;
-  const h = await idbGet("root");
-  if (!h) return;
-  const b = document.createElement("button");
-  b.className = "btn ghost"; b.textContent = "Abrir «" + h.name + "» otra vez";
-  b.onclick = async () => {
-    try {
-      let perm = await h.queryPermission({ mode: "read" });
-      if (perm !== "granted") perm = await h.requestPermission({ mode: "read" });
-      if (perm === "granted") loadFromHandle(h); else toast("Sin permiso para leer la carpeta.");
-    } catch(e) { toast("No pude abrir esa carpeta. Elígela de nuevo."); }
-  };
-  $("#wbtns").prepend(b);
+  if ($("#openLib")) $("#openLib").onclick = () => loadLibrary("first", true);
+  $("#dbxOpen").onclick = () => openSettings("", lsGet(DK.ref) ? "src" : true);
 }
 function renderDetail(item, keep){
   if (item.kind === "actor") return renderActor(item, keep);
@@ -1191,9 +1252,8 @@ async function dbxDownloadText(id){
   if (!r.ok) throw new Error("http" + r.status);
   return r.text();
 }
-function dbxFolder(){ let f = (lsGet(DK.path) || "/Emby/P1").trim().replace(/\\/g, "/").replace(/\/+$/, ""); if (f && !f.startsWith("/")) f = "/" + f; return f; }
-async function scanDropbox(progress){
-  const folder = dbxFolder();
+async function scanDropbox(path, progress){
+  const folder = normFolder(path);
   let r = await dbxRpc("files/list_folder", { path: folder, recursive: true, limit: 2000 });
   const all = [...r.entries];
   while (r.has_more) { r = await dbxRpc("files/list_folder/continue", { cursor: r.cursor }); all.push(...r.entries); if (progress) progress(all.length + " archivos"); }
@@ -1206,23 +1266,6 @@ async function scanDropbox(progress){
     entries.push({ path: rel, dbx: { id: f.id }, mtime: Date.parse(f.server_modified) || 0 });
   }
   return entries;
-}
-async function loadDropbox(){
-  const folder = dbxFolder();
-  rootName = "dbx:" + folder; ROOT = { dbx: true }; lsSet(DK.src, "dropbox");
-  main.innerHTML = '<div id="loading">Leyendo tu Dropbox…</div>';
-  let entries;
-  try { entries = await scanDropbox(t => { const l = $("#loading"); if (l) l.textContent = "Leyendo tu Dropbox… " + t; }); }
-  catch(e) {
-    ROOT = null; renderWelcome();
-    const nf = e.status === 409 && /not_found/.test(e.message);
-    toast(nf ? "No encuentro la carpeta «" + folder + "» en tu Dropbox. Revísala en ☁ Dropbox." : e.code === "invalid_grant" || e.message === "nodbx" ? "La conexión con Dropbox caducó. Vuelve a conectarla en ☁ Dropbox." : "Error leyendo Dropbox: " + (e.message || e.name).slice(0, 120));
-    if (nf || e.code === "invalid_grant") openSettings("", true);
-    return;
-  }
-  LASTSIG = sigOf(entries); lastScan = Date.now();
-  await trackNew(entries);
-  build(entries);
 }
 async function dbxPrepare(){
   PKCE = await pkcePair(); lsSet(DK.ver, PKCE.verifier); dbxLinkUpdate();
@@ -1238,7 +1281,7 @@ $("#dbxGo").onclick = async () => {
   const key = $("#dbxKey").value.trim(), code = $("#dbxCode").value.trim(), msg = $("#dbxMsg");
   if (!key) { msg.textContent = "Pega primero la App key."; return; }
   if (!code) { msg.textContent = "Pulsa «1. Autorizar en Dropbox», acepta y pega aquí el código que te muestra."; return; }
-  lsSet(DK.key, key); lsSet(DK.path, $("#dbxPath").value.trim() || "/Emby/P1");
+  lsSet(DK.key, key);
   const verifier = lsGet(DK.ver); msg.textContent = "Conectando…";
   try {
     const j = await dbxTokenReq({ grant_type: "authorization_code", code, code_verifier: verifier, client_id: key });
@@ -1246,7 +1289,10 @@ $("#dbxGo").onclick = async () => {
     lsSet(DK.ref, j.refresh_token); DBX_AT = j.access_token; DBX_EXP = Date.now() + (j.expires_in || 14400) * 1000;
     $("#dbxCode").value = ""; PKCE = null; lsDel(DK.ver);
     $("#settings").classList.remove("on");
-    toast("Dropbox conectado."); loadDropbox();
+    toast("Dropbox conectado.");
+    const first = normFolder($("#dbxPath").value) || "/Emby/P1";
+    if (!getSources().some(x => x.type === "dropbox")) saveSources([...getSources(), { id: newId(), type: "dropbox", label: uniqueLabel(first.split("/").pop() || "Dropbox"), path: first, kind: "auto" }]);
+    renderSrcList(); loadLibrary(LIB ? "refresh" : "first", true);
   } catch(e) {
     msg.textContent = "❌ No pude conectar: " + (e.message || "error") + ". Pulsa «1. Autorizar» otra vez para obtener un código nuevo (cada código sirve una sola vez).";
     dbxPrepare();
@@ -1254,13 +1300,37 @@ $("#dbxGo").onclick = async () => {
 };
 $("#dbxOff").onclick = () => { lsDel(DK.ref); lsDel(DK.src); DBX_AT = ""; $("#dbxMsg").textContent = "Dropbox desconectado en este navegador."; };
 /* Ajustes */
-function openSettings(msg, dbx){
+function openSettings(msg, where){
   $("#keyIn").value = getKey(); $("#langIn").value = getLang(); $("#setmsg").textContent = msg || "";
-  $("#dbxKey").value = lsGet(DK.key); $("#dbxPath").value = lsGet(DK.path) || "/Emby/P1";
+  $("#dbxKey").value = lsGet(DK.key); $("#dbxPath").value = "/Emby/P1";
   $("#dbxMsg").textContent = lsGet(DK.ref) ? "✅ Dropbox está conectado en este navegador." : "";
+  renderSrcList();
   $("#settings").classList.add("on"); dbxPrepare();
-  if (dbx) setTimeout(() => $("#dbxSec").scrollIntoView({ behavior: "smooth" }), 50);
+  const t = where === "src" ? $("#srcSec") : where ? $("#dbxSec") : null;
+  if (t) setTimeout(() => t.scrollIntoView({ behavior: "smooth" }), 50); else $("#settings .box").scrollTop = 0;
 }
+const KINDS = { auto: "Detectar solo", movies: "Películas", series: "Series", music: "Música" };
+function renderSrcList(){
+  const l = getSources(), box = $("#srcList");
+  box.innerHTML = l.length ? l.map(x => `<div class="srow"><span class="si">${x.type === "dropbox" ? "☁" : "💻"}</span><span class="sn"><b>${esc(x.label)}</b><span class="cs">${esc(x.type === "dropbox" ? x.path : "carpeta del equipo")}${PENDING.some(i => i.src.id === x.id) ? ' · <span style="color:#e8b84a">' + esc(issueText(PENDING.find(i => i.src.id === x.id))) + "</span>" : ""}</span></span>
+    <select data-sk="${x.id}">${Object.entries(KINDS).map(([k, v]) => `<option value="${k}" ${x.kind === k ? "selected" : ""}>${v}</option>`).join("")}</select><button class="btn ghost" data-rm="${x.id}">Quitar</button></div>`).join("") : '<p class="cs">Todavía no has añadido ninguna carpeta.</p>';
+}
+$("#srcList").addEventListener("change", e => { const id = e.target.dataset.sk; if (!id) return; saveSources(getSources().map(x => x.id === id ? { ...x, kind: e.target.value } : x)); loadLibrary(LIB ? "refresh" : "first", true); });
+$("#srcList").addEventListener("click", async e => {
+  const id = e.target.dataset.rm; if (!id) return;
+  saveSources(getSources().filter(x => x.id !== id)); await idbDel("src:" + id); renderSrcList();
+  if (getSources().length) loadLibrary("refresh", true); else { LIB = null; LASTSIG = ""; renderWelcome(); }
+});
+if (!CAN_LOCAL) $("#srcLocalBtns").style.display = "none";
+$("#srcAddLocal").onclick = () => addLocalSource($("#srcKind").value);
+$("#srcAddDbx").onclick = () => {
+  const path = normFolder($("#srcPath").value), msg = $("#srcMsg");
+  if (!lsGet(DK.ref)) { msg.textContent = "Primero conecta tu Dropbox (más abajo)."; $("#dbxSec").scrollIntoView({ behavior: "smooth" }); return; }
+  if (!path) { msg.textContent = "Escribe la carpeta de Dropbox, por ejemplo /Emby/Series"; return; }
+  if (getSources().some(x => x.type === "dropbox" && normFolder(x.path).toLowerCase() === path.toLowerCase())) { msg.textContent = "Esa carpeta ya está añadida."; return; }
+  saveSources([...getSources(), { id: newId(), type: "dropbox", label: uniqueLabel(path.split("/").pop() || "Dropbox"), path, kind: $("#srcKind").value }]);
+  $("#srcPath").value = ""; msg.textContent = "Añadida. Leyendo…"; renderSrcList(); loadLibrary(LIB ? "refresh" : "first", true).then(() => { msg.textContent = PENDING.some(i => i.src.path === path) ? "⚠ " + issueText(PENDING.find(i => i.src.path === path)) : "✅ Listo."; renderSrcList(); });
+};
 $("#setBtn").onclick = () => openSettings();
 $("#setClose").onclick = () => { $("#settings").classList.remove("on"); if (LIB) { const t = stack[stack.length - 1]; t ? renderDetail(t, true) : render(); } };
 $("#keyDel").onclick = () => { try { localStorage.removeItem(KKEY); } catch(e) {} keyBad = false; $("#keyIn").value = ""; $("#setmsg").textContent = "Clave borrada."; if (LIB) { LIB.movies.concat(LIB.series).forEach(x => { x.meta = undefined; x._mp = null; }); render(); } };
