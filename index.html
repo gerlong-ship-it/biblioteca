@@ -18,6 +18,15 @@ header{padding-top:calc(12px + env(safe-area-inset-top))!important}
 .srow{display:flex;align-items:center;gap:10px;background:var(--panel2);border-radius:8px;padding:8px 10px;margin:6px 0;flex-wrap:wrap}
 .srow .si{font-size:18px}.srow .sn{flex:1;min-width:140px}.srow .sn b{display:block}.srow select{width:auto!important;margin:0!important;padding:6px 8px!important}
 .srow .btn{padding:6px 12px}
+#dbxBrowser{background:#15171b;border:1px solid #333840;border-radius:10px;padding:12px;margin-top:12px}
+#brCrumb{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin:6px 0 8px}
+#brCrumb button{background:var(--panel2);color:var(--text);border:0;border-radius:14px;padding:5px 12px;font-size:13px}
+#brCrumb span{color:var(--muted)}
+#brList{max-height:300px;overflow:auto;border-radius:8px}
+.brow{display:block;width:100%;text-align:left;background:var(--panel2);color:var(--text);border:0;border-radius:8px;padding:13px 14px;margin:4px 0;font-size:15px}
+.brow:hover{background:#2f333c}
+#brSug{display:flex;gap:8px;flex-wrap:wrap}
+#brSug button{background:rgba(82,181,75,.18);color:#9be394;border:1px solid #3d8f37;border-radius:16px;padding:7px 14px}
 :root{--bg:#101114;--panel:#1a1c21;--panel2:#24272e;--text:#eceef2;--muted:#9aa0ab;--accent:#52b54b;--accent2:#3d8f37}
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--text);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
@@ -208,8 +217,12 @@ a.btn{text-decoration:none;display:inline-block}
   <div id="srcList"></div>
   <label style="display:block;margin-top:14px">Tipo de la carpeta que vas a añadir<select id="srcKind"><option value="auto">Detectar solo</option><option value="movies">Películas</option><option value="series">Series</option><option value="music">Música</option></select></label>
   <div class="btns" id="srcLocalBtns"><button class="btn" id="srcAddLocal">+ Carpeta de este equipo</button></div>
-  <label style="display:block;margin-top:10px">Carpeta de Dropbox (por ejemplo <code>/Emby/Series</code>)<input type="text" id="srcPath" placeholder="/Emby/Series" autocomplete="off" autocapitalize="off"></label>
-  <div class="btns"><button class="btn" id="srcAddDbx">+ Carpeta de Dropbox</button></div>
+  <div class="btns" style="margin-top:10px"><button class="btn" id="srcBrowse">☁ Elegir carpeta de Dropbox…</button></div>
+  <div id="dbxBrowser" style="display:none"><div id="brSug"></div><div id="brCrumb"></div><div id="brList"></div>
+    <div class="btns" style="margin-top:10px"><button class="btn" id="brUse" disabled>Elige una carpeta</button><button class="btn ghost" id="brClose">Cerrar</button></div></div>
+  <details style="margin-top:12px"><summary class="cs" style="cursor:pointer">O escribe la ruta a mano</summary>
+  <label style="display:block;margin-top:8px">Carpeta de Dropbox (por ejemplo <code>/Emby/TV</code>)<input type="text" id="srcPath" placeholder="/Emby/TV" autocomplete="off" autocapitalize="off"></label>
+  <div class="btns"><button class="btn ghost" id="srcAddDbx">+ Añadir esta ruta</button></div></details>
   <div id="srcMsg" class="cs" style="margin-top:10px;min-height:18px"></div></div>
   <div class="sec"><h2 style="font-size:18px">🎬 Carátulas y datos (TheMovieDB)</h2></div>
   <p>Para ver carátulas, sinopsis, reparto y notas, la biblioteca consulta <b>TheMovieDB</b> (gratis). Necesita una <b>clave personal</b> que se crea en un par de minutos:</p>
@@ -1304,7 +1317,7 @@ function openSettings(msg, where){
   $("#keyIn").value = getKey(); $("#langIn").value = getLang(); $("#setmsg").textContent = msg || "";
   $("#dbxKey").value = lsGet(DK.key); $("#dbxPath").value = "/Emby/P1";
   $("#dbxMsg").textContent = lsGet(DK.ref) ? "✅ Dropbox está conectado en este navegador." : "";
-  renderSrcList();
+  renderSrcList(); $("#dbxBrowser").style.display = "none";
   $("#settings").classList.add("on"); dbxPrepare();
   const t = where === "src" ? $("#srcSec") : where ? $("#dbxSec") : null;
   if (t) setTimeout(() => t.scrollIntoView({ behavior: "smooth" }), 50); else $("#settings .box").scrollTop = 0;
@@ -1323,14 +1336,55 @@ $("#srcList").addEventListener("click", async e => {
 });
 if (!CAN_LOCAL) $("#srcLocalBtns").style.display = "none";
 $("#srcAddLocal").onclick = () => addLocalSource($("#srcKind").value);
-$("#srcAddDbx").onclick = () => {
-  const path = normFolder($("#srcPath").value), msg = $("#srcMsg");
+function addDropboxSource(path){
+  const msg = $("#srcMsg"); path = normFolder(path);
   if (!lsGet(DK.ref)) { msg.textContent = "Primero conecta tu Dropbox (más abajo)."; $("#dbxSec").scrollIntoView({ behavior: "smooth" }); return; }
-  if (!path) { msg.textContent = "Escribe la carpeta de Dropbox, por ejemplo /Emby/Series"; return; }
+  if (!path) { msg.textContent = "Elige o escribe la carpeta de Dropbox, por ejemplo /Emby/TV"; return; }
   if (getSources().some(x => x.type === "dropbox" && normFolder(x.path).toLowerCase() === path.toLowerCase())) { msg.textContent = "Esa carpeta ya está añadida."; return; }
   saveSources([...getSources(), { id: newId(), type: "dropbox", label: uniqueLabel(path.split("/").pop() || "Dropbox"), path, kind: $("#srcKind").value }]);
-  $("#srcPath").value = ""; msg.textContent = "Añadida. Leyendo…"; renderSrcList(); loadLibrary(LIB ? "refresh" : "first", true).then(() => { msg.textContent = PENDING.some(i => i.src.path === path) ? "⚠ " + issueText(PENDING.find(i => i.src.path === path)) : "✅ Listo."; renderSrcList(); });
+  $("#srcPath").value = ""; msg.textContent = "Añadida. Leyendo…"; renderSrcList(); brSuggest();
+  return loadLibrary(LIB ? "refresh" : "first", true).then(() => { msg.textContent = PENDING.some(i => i.src.path === path) ? "⚠ " + issueText(PENDING.find(i => i.src.path === path)) : "✅ Listo: «" + path + "» añadida como " + KINDS[$("#srcKind").value].toLowerCase() + "."; renderSrcList(); });
+}
+$("#srcAddDbx").onclick = () => addDropboxSource($("#srcPath").value);
+/* Explorador de carpetas de Dropbox */
+let BRP = "";
+const leafOf = p => p.split("/").filter(Boolean).pop() || "";
+async function brSuggest(){
+  const box = $("#brSug"); box.innerHTML = "";
+  const have = new Set(getSources().filter(x => x.type === "dropbox").map(x => normFolder(x.path).toLowerCase()));
+  for (const p of ["/Emby/TV", "/Emby/P1"]) {
+    if (have.has(p.toLowerCase())) continue;
+    try { const m = await dbxRpc("files/get_metadata", { path: p }); if (m[".tag"] === "folder") { const b = document.createElement("button"); b.textContent = "Sugerida: " + p; b.dataset.sug = p; box.appendChild(b); } } catch(e) {}
+  }
+}
+function brCrumb(){
+  const parts = BRP.split("/").filter(Boolean); let acc = "";
+  $("#brCrumb").innerHTML = `<button data-p="">☁ Dropbox</button>` + parts.map(x => { acc += "/" + x; return `<span>›</span><button data-p="${esc(acc)}">${esc(x)}</button>`; }).join("");
+  const use = $("#brUse"); use.disabled = !BRP; use.textContent = BRP ? `Usar «${leafOf(BRP)}» como ${KINDS[$("#srcKind").value].toLowerCase()}` : "Entra en una carpeta para elegirla";
+}
+async function brLoad(path){
+  BRP = path; brCrumb(); const list = $("#brList"); list.innerHTML = '<p class="cs">Leyendo…</p>';
+  try {
+    let r = await dbxRpc("files/list_folder", { path, recursive: false, limit: 2000 }); const all = [...r.entries];
+    while (r.has_more) { r = await dbxRpc("files/list_folder/continue", { cursor: r.cursor }); all.push(...r.entries); }
+    const dirs = all.filter(x => x[".tag"] === "folder").sort((a, b) => a.name.localeCompare(b.name, "es", { sensitivity: "base" }));
+    const nf = all.filter(x => x[".tag"] === "file").length;
+    list.innerHTML = (dirs.length ? dirs.map(d => `<button class="brow" data-p="${esc(d.path_display)}">📁 ${esc(d.name)}</button>`).join("") : '<p class="cs">No hay más carpetas aquí.</p>') + (nf ? `<p class="cs">${nf} archivo${nf > 1 ? "s" : ""} en esta carpeta.</p>` : "");
+  } catch(e) { list.innerHTML = `<p class="cs" style="color:#e8b84a">No pude leer Dropbox: ${esc(String(e.message || e).slice(0, 120))}</p>`; }
+}
+$("#srcBrowse").onclick = () => {
+  const msg = $("#srcMsg");
+  if (!lsGet(DK.ref)) { msg.textContent = "Primero conecta tu Dropbox (más abajo)."; $("#dbxSec").scrollIntoView({ behavior: "smooth" }); return; }
+  msg.textContent = ""; $("#dbxBrowser").style.display = "block"; brSuggest(); brLoad("");
 };
+$("#brClose").onclick = () => { $("#dbxBrowser").style.display = "none"; };
+$("#dbxBrowser").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.sug) { BRP = b.dataset.sug; addDropboxSource(b.dataset.sug); return; }
+  if (b.dataset.p !== undefined) brLoad(b.dataset.p);
+});
+$("#brUse").onclick = () => { if (BRP) addDropboxSource(BRP); };
+$("#srcKind").addEventListener("change", () => { if ($("#dbxBrowser").style.display !== "none") brCrumb(); });
 $("#setBtn").onclick = () => openSettings();
 $("#setClose").onclick = () => { $("#settings").classList.remove("on"); if (LIB) { const t = stack[stack.length - 1]; t ? renderDetail(t, true) : render(); } };
 $("#keyDel").onclick = () => { try { localStorage.removeItem(KKEY); } catch(e) {} keyBad = false; $("#keyIn").value = ""; $("#setmsg").textContent = "Clave borrada."; if (LIB) { LIB.movies.concat(LIB.series).forEach(x => { x.meta = undefined; x._mp = null; }); render(); } };
