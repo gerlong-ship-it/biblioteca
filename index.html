@@ -1485,7 +1485,7 @@ $("#settings").addEventListener("click", e => { if (e.target.id === "settings") 
 function toast(m){ const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 3500); }
 
 /* ---------- Versión y actualización ---------- */
-const APP_VERSION = "2026-12-02 j";
+const APP_VERSION = "2026-12-02 k";
 async function checkUpdate(msgEl){
   const say = t => { if (msgEl) msgEl.textContent = t; };
   try {
@@ -1531,13 +1531,13 @@ function pvSave(){ clearTimeout(pvSaveT); pvSaveT = setTimeout(pvSaveNow, 1500);
 const pvNorm = o => { o = o || {}; o.sources = o.sources || []; o.items = o.items || {}; o.prog = o.prog || {}; o.actors = o.actors || {}; return o; };
 async function pvCreate(pw){
   const salt = b64(crypto.getRandomValues(new Uint8Array(16)));
-  PVSALT = salt; PVITER = 250000; PVKEY = await pvDerive(pw, salt, PVITER); PV = pvNorm({}); PVPW = pw; PSYNCED = false; await pvSaveNow();
+  PVSALT = salt; PVITER = 250000; PVKEY = await pvDerive(pw, salt, PVITER); PV = pvNorm({}); PVPW = pw; PSYNCED = false; PSYNCDIR = !!(await idbGet("syncdir")); await pvSaveNow();
 }
 async function pvUnlock(pw){
   const rec = await idbGet(PV_KEY); if (!rec) throw new Error("novault");
   const key = await pvDerive(pw, rec.salt, rec.iter);
   const obj = await pvOpen(key, rec);            // si la contraseña es mala, esto falla
-  PVKEY = key; PVSALT = rec.salt; PVITER = rec.iter; PV = pvNorm(obj); PVPW = pw; PSYNCED = false;
+  PVKEY = key; PVSALT = rec.salt; PVITER = rec.iter; PV = pvNorm(obj); PVPW = pw; PSYNCED = false; PSYNCDIR = !!(await idbGet("syncdir"));
 }
 /* ---- bloqueo ---- */
 function pvLock(why){
@@ -1729,6 +1729,7 @@ function renderPersonal(){
   }
   let h = `<div class="phead"><h2 style="margin:0">🔒 Personal</h2><span class="grow"></span><button class="btn ghost" data-pa="sync">🔄 Sincronizar</button><button class="btn ghost" data-pa="alist">👥 Actores</button><button class="btn ghost" data-pa="man">⚙ Carpetas y copia</button><button class="btn ghost" data-pa="lock">🔒 Bloquear ahora</button></div>`;
   h += `<p class="cs" id="psyncline" style="margin:8px 0 0">${esc(PSYNC)}</p>`;
+  if (hasFSA && !PSYNCDIR && PV.sources.length && !PV.sources.some(x => x.type === "local")) h += `<div class="hint" style="margin-top:12px"><span><b>Para sincronizar con el iPad desde este PC</b>, elige la carpeta de Personal de tu Dropbox (la del equipo, por ejemplo <code>C:\\Users\\…\\Dropbox\\…</code>). Se guardará ahí el archivo cifrado <code>_personal-datos.json</code>.</span><button class="btn" data-pa="pickdir">📁 Elegir carpeta de sincronización</button></div>`;
   if (PERS.issues.length) h += `<div class="hint" style="margin-top:14px"><span>No pude leer: <b>${PERS.issues.map(i => esc(pIssue(i))).join("; ")}</b>.</span><button class="btn" data-pa="rescan">Reintentar</button></div>`;
   if (!PV.sources.length) { const n = Object.keys(PV.items).length; h += `<div class="empty" style="margin-top:30px"><p>${n ? `Tienes <b>${n} ficha${n === 1 ? "" : "s"} guardada${n === 1 ? "" : "s"}</b> (carátulas, reparto, notas), pero falta la carpeta de Personal en este dispositivo. Las carpetas del equipo no viajan en la copia: añade la carpeta equivalente desde Dropbox y las fichas reaparecerán solas.` : "Todavía no has enlazado ninguna carpeta a Personal."}</p><div class="btns"><button class="btn" data-pa="addsrc">☁ Añadir carpeta de Personal desde Dropbox</button></div></div>`; }
   else if (!PERS.movies.length && !PERS.series.length) h += `<p class="cs" style="margin-top:20px">No encontré vídeos ni .strm en tus carpetas de Personal.</p>`;
@@ -1779,7 +1780,7 @@ function renderPersDetail(item, keep){
     }).join("")}</div></div>`;
   }
   if (ed.cast && ed.cast.length) h += `<h2>Reparto</h2><div class="pills">${ed.cast.map(c => { const ph = aphoto(c.n) || c.p; return `<button class="pill" data-pa="actorOpen" data-k="${esc(akey(c.n))}" title="Ver la página de ${esc(c.n)}"><span class="av">${ph ? `<img alt="" src="${esc(ph)}">` : esc((c.n || "?")[0])}</span><span class="tx"><b>${esc(c.n)}</b><span>${esc(c.r || "")}</span></span></button>`; }).join("")}</div>`;
-  h += `<p class="cs" style="margin-top:20px">🔒 Ficha de Personal: datos puestos a mano, sin consultar TheMovieDB.</p>`;
+  h += `<p class="cs" style="margin-top:20px">🔒 Ficha de Personal: datos puestos a mano, sin consultar TheMovieDB.</p><p class="cs" id="psyncline">${esc(PSYNC)}</p>`;
   main.innerHTML = h;
   $("#back").onclick = () => { stack.pop(); render(); };
   persHydrate();
@@ -1841,7 +1842,8 @@ function pedSave(){
 }
 /* ---- Sincronización PC <-> iPad: un archivo cifrado dentro de la propia carpeta de Personal ---- */
 const SYNCFILE = "_personal-datos.json";
-let PSYNC = "", PSYNCING = false, PSYNCED = false; const PNOWRITE = {};
+let PSYNC = "", PSYNCING = false, PSYNCED = false, PSYNCDIR = false;
+const hk = s => s.id === "syncdir" ? "syncdir" : "src:" + s.id; const PNOWRITE = {};
 const stab = o => JSON.stringify(o, (k, v) => v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)) : v);
 const pvPayload = () => ({ v: 1, at: Date.now(), items: PV.items, actors: PV.actors, prog: PV.prog });
 const pvCmp = x => stab({ items: x.items || {}, actors: x.actors || {}, prog: x.prog || {} });
@@ -1872,7 +1874,7 @@ async function dbxUploadText(path, text){
 }
 async function syncRead(s){
   if (s.type === "dropbox") return dbxGetText(normFolder(s.path) + "/" + SYNCFILE);
-  const h = await idbGet("src:" + s.id); if (!h) throw new Error("nohandle");
+  const h = await idbGet(hk(s)); if (!h) throw new Error("nohandle");
   if ((await h.queryPermission({ mode: "read" })) !== "granted") throw new Error("noperm");
   try { return await (await (await h.getFileHandle(SYNCFILE)).getFile()).text(); } catch(e) { if (e.name === "NotFoundError") return null; throw e; }
 }
@@ -1882,7 +1884,7 @@ async function syncWrite(s, text, gesture){
     try { await dbxUploadText(normFolder(s.path) + "/" + SYNCFILE, text); return true; }
     catch(e) { if (e.status === 401 || e.status === 403 || /missing_scope|insufficient/.test(e.message)) { PNOWRITE[s.id] = 1; return false; } throw e; }
   }
-  const h = await idbGet("src:" + s.id); if (!h) return false;
+  const h = await idbGet(hk(s)); if (!h) return false;
   let p = await h.queryPermission({ mode: "readwrite" });
   if (p !== "granted" && gesture) p = await h.requestPermission({ mode: "readwrite" });
   if (p !== "granted") { PNOWRITE[s.id] = 2; return false; }
@@ -1891,10 +1893,11 @@ async function syncWrite(s, text, gesture){
 function psyncShow(){ const e = $("#psyncline"); if (e) e.textContent = PSYNC; }
 async function pvSync(opt = {}){
   if (!PV || PSYNCING || !PV.sources.length) return;
-  PSYNCING = true; const P = PV; let got = 0, wrote = 0, readOk = 0; const notes = [];
+  PSYNCING = true; const P = PV; let got = 0, wrote = 0, readOk = 0, failedWrite = 0; const notes = [];
   PSYNC = "Sincronizando…"; psyncShow();
   try {
-    for (const s of P.sources) {
+    const list = [...P.sources]; if (PSYNCDIR) list.push({ id: "syncdir", type: "local", name: "Carpeta de sincronización" });
+    for (const s of list) {
       let txt; try { txt = await syncRead(s); } catch(e) { notes.push("no pude leer la carpeta «" + (s.name || "Personal") + "»"); continue; }
       let R = null;
       if (txt) {
@@ -1905,15 +1908,21 @@ async function pvSync(opt = {}){
       if (R) got += pvMerge(R);
       if (PV !== P) return;
       if (!R || pvCmp(R) !== pvCmp(P)) {
-        try { if (await syncWrite(s, await syncSeal(pvPayload()), opt.gesture)) wrote++; }
+        try { if (await syncWrite(s, await syncSeal(pvPayload()), opt.gesture)) wrote++; else failedWrite++; }
         catch(e) { notes.push("no pude guardar en «" + (s.name || "Personal") + "»: " + String(e.message || e).slice(0, 60)); }
       }
     }
     if (PV !== P) return;
     if (got) { await pvSaveNow(); if (PERS) [...PERS.movies, ...PERS.series].forEach(it => { it.ed = PV.items[it.pkey] || null; }); }
     const hh = new Date().toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
-    const ro = Object.values(PNOWRITE).length && !wrote;
-    PSYNC = (readOk ? "Sincronizado a las " + hh : "No se pudo sincronizar") + (got ? " · " + got + " cambio" + (got > 1 ? "s" : "") + " traído" + (got > 1 ? "s" : "") : (readOk ? " · sin cambios nuevos" : "")) + (wrote ? " · guardado para tus otros dispositivos" : "") + (ro && opt.gesture ? " · aquí solo se lee (los cambios hechos en este dispositivo no se envían)" : "") + (notes.length ? " · " + notes.join("; ") : "");
+    const canWriteHere = !!PSYNCDIR || P.sources.some(x => x.type === "local");
+    let st = wrote ? "✔ Sincronizado con la carpeta a las " + hh : readOk ? "Sincronizado a las " + hh : "No se pudo sincronizar";
+    if (got) st += " · " + got + " cambio" + (got > 1 ? "s" : "") + " traído" + (got > 1 ? "s" : "");
+    else if (readOk && !wrote) st += " · sin cambios nuevos";
+    if (!wrote && failedWrite && opt.gesture) st += IS_IOS ? " · ⚠ aquí solo se lee: los cambios hechos en este dispositivo no se envían" : hasFSA ? " · ⚠ No se pudo escribir el archivo para tus otros dispositivos: pulsa «📁 Elegir carpeta de sincronización» y elige tu carpeta de Personal" : " · ⚠ Este navegador no puede escribir en carpetas: usa Chrome o Edge en el PC";
+    if (notes.length) st += " · " + notes.join("; ");
+    PSYNC = st;
+    if (opt.gesture) toast(PSYNC);
     if (got && view === "personal" && !PEDITING && !PAED && !query && !vp.classList.contains("on")) render(); else psyncShow();
   } catch(e) { PSYNC = "No se pudo sincronizar: " + String(e.message || e).slice(0, 80); psyncShow(); }
   finally { PSYNCING = false; }
@@ -1931,7 +1940,7 @@ function renderPersManage(){
     <h3 style="margin-top:26px">Sincronizar PC ↔ iPad</h3>
     <p class="cs">Personal guarda tus ediciones, cifradas con tu contraseña, en un archivo dentro de tu propia carpeta de Personal (<code>_personal-datos.json</code>). Como esa carpeta está en tu Dropbox, el otro dispositivo lo lee solo: al abrir Personal o con «🔄 Sincronizar». Gana siempre la edición más reciente de cada ficha. El archivo no sale como película y las dos contraseñas deben ser la misma.</p>
     <p class="cs"><b>PC:</b> la primera vez que guardes una ficha, el navegador te pedirá permiso para escribir en esa carpeta: acepta. <b>iPad:</b> por defecto solo lee. Para que sus cambios también viajen, en dropbox.com/developers/apps → tu app → Permissions marca <code>files.content.write</code> → Submit; después, en ⚙ Ajustes, «Desconectar Dropbox» y vuelve a conectarlo.</p>
-    <div class="btns"><button class="btn" data-pa="sync">🔄 Sincronizar ahora</button></div><p class="cs" id="psyncline">${esc(PSYNC)}</p>
+    <div class="btns"><button class="btn" data-pa="sync">🔄 Sincronizar ahora</button>${hasFSA ? `<button class="btn ghost" data-pa="pickdir">📁 Elegir carpeta de sincronización (PC)</button>${PSYNCDIR ? '<button class="btn ghost" data-pa="unpickdir">Quitar carpeta</button>' : ""}` : ""}</div><p class="cs">${PSYNCDIR ? "✔ Hay una carpeta de sincronización elegida en este navegador." : hasFSA ? "En el PC: pulsa «Elegir carpeta de sincronización» y elige la carpeta de Personal de tu Dropbox (con Chrome o Edge)." : "Este navegador no puede escribir en carpetas; en el PC usa Chrome o Edge."}</p><p class="cs" id="psyncline">${esc(PSYNC)}</p>
     <h3 style="margin-top:26px">Copia de seguridad (plan B)</h3>
     <p class="cs">Guarda un archivo cifrado con todo lo que has editado y tu progreso. Sirve para pasarlo del ordenador al iPad (o para tener una copia). Solo se abre con tu contraseña.</p>
     <div class="btns"><button class="btn" data-pa="export">⬇ Exportar copia</button><button class="btn ghost" data-pa="copytxt">📋 Copiar copia como texto</button></div><textarea id="pexptxt" rows="3" readonly style="display:none" spellcheck="false"></textarea>
@@ -1956,6 +1965,12 @@ main.addEventListener("click", async e => {
   if (a === "edit") { const t = stack[stack.length - 1]; if (t) startEdit(t); return; }
   if (a === "actorOpen") { stack.push({ kind: "pactor", pers: 1, id: "PA:" + b.dataset.k, key: b.dataset.k }); return render(); }
   if (a === "sync") { await pvSync({ gesture: true }); return; }
+  if (a === "pickdir") {
+    if (!hasFSA) { toast("Este navegador no puede escribir en carpetas: usa Chrome o Edge en el PC."); return; }
+    let h; try { h = await window.showDirectoryPicker({ id: "mibiblio-sync", mode: "readwrite" }); } catch(err) { if (err.name !== "AbortError") toast("No pude abrir la carpeta (" + (err.name || "error") + ")."); return; }
+    await idbSet("syncdir", h); PSYNCDIR = true; PSYNCED = true; await pvSync({ gesture: true }); if (view === "personal" && !PEDITING) render(); return;
+  }
+  if (a === "unpickdir") { await idbDelP("syncdir"); PSYNCDIR = false; PSYNC = "Carpeta de sincronización quitada."; render(); return; }
   if (a === "alist") { PLIST = true; return render(); }
   if (a === "alistback") { PLIST = false; return render(); }
   if (a === "aedit") { const t = stack[stack.length - 1], a0 = actorIdx().get(t.key); PAED = { key: t.key }; ADRAFT = { name: a0 ? a0.name : t.key, photo: a0 ? a0.photo : "", bio: a0 ? a0.bio || "" : "" }; return render(); }
