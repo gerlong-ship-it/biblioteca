@@ -188,6 +188,33 @@ a.btn{text-decoration:none;display:inline-block}
 .toast.on{display:block}
 #loading{color:var(--muted);margin:60px auto;text-align:center}
 @media (max-width:600px){header{padding:10px 14px}main{padding:14px 14px 140px}.grid{grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:12px}.detail .poster{width:150px;flex-basis:150px}#search{width:100%}}
+.pf label{display:block;margin:10px 0;color:#ccd0d8;font-size:14px}
+.pf input[type=text],.pf input[type=password],.pf input[type=number],.pf textarea,.pf select{width:100%;background:var(--panel2);border:1px solid #3a3d45;color:var(--text);padding:10px 12px;border-radius:6px;margin-top:5px;font:inherit}
+.pf .btns{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.pf .pmsg{min-height:20px}.pf h3{margin:18px 0 6px}
+.pf .srow select{width:auto;margin:0}
+.pedit{max-width:780px}
+.phead{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.phead .grow{flex:1}
+#pfilter{background:var(--panel2);border:1px solid #3a3d45;color:var(--text);padding:9px 12px;border-radius:6px;font:inherit}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
+@media (max-width:600px){.grid2{grid-template-columns:1fr}}
+.imgrow{display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap;margin-top:6px}
+.prev{width:110px;aspect-ratio:2/3;background:#15171b;border-radius:8px;overflow:hidden;display:grid;place-items:center;color:var(--muted);font-size:12px;flex:0 0 110px}
+.prev.backdrop{width:200px;aspect-ratio:16/9;flex-basis:200px}
+.prev img{width:100%;height:100%;object-fit:cover}
+.imgctl{flex:1;min-width:220px;display:flex;flex-direction:column;gap:8px;align-items:flex-start}.imgctl input{margin:0!important}
+.crow{display:grid;grid-template-columns:52px 1fr auto;gap:10px;align-items:start;margin:10px 0;background:var(--panel);border-radius:10px;padding:10px}
+.crow .av{width:52px;height:52px;border-radius:50%;overflow:hidden;background:#15171b;display:grid;place-items:center;font-size:22px}
+.crow .av img{width:100%;height:100%;object-fit:cover}
+.crow .cmid{display:flex;flex-direction:column;gap:6px}.crow .cmid input{margin:0!important}
+.crow .cbtn{display:flex;flex-direction:column;gap:6px}
+.ovl{position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:80;display:none;align-items:center;justify-content:center;padding:14px}
+.ovl.on{display:flex}
+.ovl .box{background:var(--panel);border-radius:12px;padding:22px 26px;max-width:460px;width:100%;max-height:92vh;overflow:auto}
+.pbg{position:absolute;inset:0;background-size:cover;background-position:center}
+.pbg:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(16,17,20,.92),rgba(16,17,20,.55) 60%,rgba(16,17,20,.3)),linear-gradient(transparent 55%,#101114)}
+button.pill{font:inherit;text-align:left;cursor:pointer}
+.hero2 .ov{white-space:pre-line}
 </style>
 </head>
 <body>
@@ -197,7 +224,7 @@ a.btn{text-decoration:none;display:inline-block}
     <button data-v="home" class="on">Inicio</button>
     <button data-v="movies">Películas</button>
     <button data-v="series">Series</button>
-    <button data-v="music">Música</button>
+    <button data-v="personal" id="persBtn">🔒 Personal</button>
   </nav>
   <div class="grow"></div>
   <input id="search" type="search" placeholder="Buscar…" autocomplete="off">
@@ -220,12 +247,13 @@ a.btn{text-decoration:none;display:inline-block}
   <div class="ctl"><button id="aprev" title="Anterior">⏮</button><button id="anext" title="Siguiente">⏭</button><button id="aclose" title="Cerrar">✕</button></div>
   <audio id="audio" controls></audio>
 </div>
+<div id="pvmodal" class="ovl"><div class="box"><div id="pvbox"></div><div class="btns" style="margin-top:6px"><button class="btn ghost" id="pvx">Cancelar</button></div></div></div>
 <div id="settings"><div class="box">
   <h2>Ajustes</h2>
   <div id="srcSec"><h2 style="font-size:18px">📁 Carpetas de la biblioteca</h2>
-  <p>Añade todas las carpetas que quieras: películas, series o música, del equipo o de Dropbox. Elige el <b>tipo</b> para que se clasifiquen bien (o «Detectar solo»).</p>
+  <p>Añade todas las carpetas que quieras: películas o series, del equipo o de Dropbox. Elige el <b>tipo</b> para que se clasifiquen bien (o «Detectar solo»). Con <b>🔒 Personal</b> la carpeta queda oculta, protegida con contraseña y <b>sin consultar TheMovieDB</b>.</p>
   <div id="srcList"></div>
-  <label style="display:block;margin-top:14px">Tipo de la carpeta que vas a añadir<select id="srcKind"><option value="auto">Detectar solo</option><option value="movies">Películas</option><option value="series">Series</option><option value="music">Música</option></select></label>
+  <label style="display:block;margin-top:14px">Tipo de la carpeta que vas a añadir<select id="srcKind"><option value="auto">Detectar solo</option><option value="movies">Películas</option><option value="series">Series</option><option value="personal">🔒 Personal (con contraseña)</option></select></label>
   <div class="btns" id="srcLocalBtns"><button class="btn" id="srcAddLocal">+ Carpeta de este equipo</button></div>
   <div class="btns" style="margin-top:10px"><button class="btn" id="srcBrowse">☁ Elegir carpeta de Dropbox…</button></div>
   <div id="dbxBrowser" style="display:none"><div id="brSug"></div><div id="brCrumb"></div><div id="brList"></div>
@@ -284,11 +312,13 @@ let PROG = {};
 try { PROG = JSON.parse(localStorage.getItem(PKEY) || "{}"); } catch(e) {}
 function saveProg(){ try { localStorage.setItem(PKEY, JSON.stringify(PROG)); } catch(e) {} }
 function progOf(path){
+  if (path.startsWith(PREF)) return PV ? PV.prog[path.replace(/^§P[^/]*\//, "")] : undefined;
   const v = PROG[rootName + "|" + path]; if (v) return v;
   const i = path.indexOf("/"); if (i > 0) { const rest = path.slice(i + 1), l = PROG[path.slice(0, i) + "|" + rest]; if (l) return l;
     for (const sc of getSources()) if (sc.type === "dropbox") { const d = PROG["dbx:" + normFolder(sc.path) + "|" + rest]; if (d) return d; } }
 }
 function setProg(path, t, d){
+  if (path.startsWith(PREF)) { if (PV && d && isFinite(d)) { PV.prog[path.replace(/^§P[^/]*\//, "")] = { t, d, at: Date.now(), done: t / d > 0.92 }; pvSave(); } return; }
   const k = rootName + "|" + path;
   if (!d || !isFinite(d)) return;
   PROG[k] = { t, d, at: Date.now(), done: t / d > 0.92 };
@@ -305,6 +335,7 @@ async function idbSet(k, v){ try { const db = await idb(); db.transaction("kv","
 async function idbGet(k){ try { const db = await idb(); return await new Promise(r => { const q = db.transaction("kv").objectStore("kv").get(k); q.onsuccess = () => r(q.result); q.onerror = () => r(null); }); } catch(e){ return null; } }
 
 async function addLocalSource(kind){
+  if (kind === "personal") return addPersonalLocal();
   if (hasFSA) {
     try {
       const h = await window.showDirectoryPicker({ id: "mibiblio-" + (kind || "auto"), mode: "read" });
@@ -333,7 +364,7 @@ $("#changeBtn").textContent = "📁 Carpetas";
 let TEMPMODE = false, LASTSIG = "", LASTMT = new Map(), lastScan = Date.now(), scanning = false, PENDING = [];
 /* ---------- Orígenes (varias carpetas) ---------- */
 const SRCKEY = "mibiblio.sources";
-function getSources(){ try { return JSON.parse(localStorage.getItem(SRCKEY) || "[]"); } catch(e) { return []; } }
+function getSources(){ try { return JSON.parse(localStorage.getItem(SRCKEY) || "[]").map(x => x.kind === "music" || x.kind === "personal" ? { ...x, kind: "auto" } : x); } catch(e) { return []; } }
 function saveSources(a){ try { localStorage.setItem(SRCKEY, JSON.stringify(a)); } catch(e) {} }
 const newId = () => Math.random().toString(36).slice(2, 8);
 function uniqueLabel(l){ const used = new Set(getSources().map(x => x.label)); let n = l || "Carpeta", i = 2; while (used.has(n)) n = (l || "Carpeta") + " (" + i++ + ")"; return n; }
@@ -412,6 +443,7 @@ function renderBlocked(){
   $("#retry").onclick = () => loadLibrary("first", true); $("#manage").onclick = () => openSettings("", "src");
 }
 function rescan(manual){
+  if (PV) { if (view === "personal") { if (!getSources().length) return pvScan(true); pvScan(manual); } else pvScan(false); }
   if (TEMPMODE && !getSources().length) { if (manual) { toast("Para buscar archivos nuevos, vuelve a elegir la carpeta."); pickFolder(); } return; }
   return loadLibrary("refresh", manual);
 }
@@ -499,8 +531,7 @@ function kindOfTop(name){
 function dirOf(p){ const i = p.lastIndexOf("/"); return i < 0 ? "" : p.slice(0, i); }
 function baseOf(p){ return p.slice(p.lastIndexOf("/") + 1); }
 
-function build(entries, opt = {}){
-  const old = LIB, oldStack = stack;
+function parse(entries){
   const imgs = {}, subs = {};
   for (const e of entries) {
     const d = dirOf(e.path);
@@ -520,8 +551,8 @@ function build(entries, opt = {}){
 
   const movies = [], seriesMap = new Map(), albums = new Map();
   for (const e of entries) {
-    const isV = VIDEO.test(e.path), isA = AUDIO.test(e.path);
-    if (!isV && !isA) continue;
+    const isV = VIDEO.test(e.path), isA = false;
+    if (!isV) continue;
     const pre = e.pre ? 1 : 0;
     const realParts = e.path.split("/");
     const parts = realParts.filter((p, i) => i === realParts.length - 1 || i < pre || !BUCKET.test(p));
@@ -574,6 +605,11 @@ function build(entries, opt = {}){
   albumList.forEach(a => a.tracks.sort((x, y) => x.n - y.n || x.entry.path.localeCompare(y.entry.path)));
   const byTitle = (a, b) => a.title.localeCompare(b.title, "es", { sensitivity: "base" });
   movies.sort(byTitle); series.sort(byTitle); albumList.sort((a, b) => (a.artist || "").localeCompare(b.artist || "", "es") || byTitle(a, b));
+  return { movies, series, albumList };
+}
+function build(entries, opt = {}){
+  const old = LIB, oldStack = stack;
+  const { movies, series, albumList } = parse(entries);
   LIB = { movies, series, albums: albumList };
   LIB.total = entries.length; LIB.strm = entries.filter(e => /\.strm$/i.test(e.path)).length;
   if (opt.refresh && old) {
@@ -588,7 +624,7 @@ function build(entries, opt = {}){
   }
   FEAT = null; RAND = null;
   stack = []; setView("home");
-  if (!movies.length && !series.length && !albumList.length) toast("No encontré vídeos, .strm ni música en esa carpeta (revisé " + entries.length + " archivos).");
+  if (!movies.length && !series.length && !albumList.length) toast("No encontré vídeos ni .strm en esa carpeta (revisé " + entries.length + " archivos).");
   else toast("Biblioteca cargada: " + movies.length + " películas, " + series.length + " series" + (albumList.length ? ", " + albumList.length + " álbumes" : "") + ".");
 }
 function escRe(s){ return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
@@ -635,6 +671,7 @@ function card(item, opts = {}){
     <div class="ct">${esc(item.title)}</div><div class="cs">${esc(sub)}</div></button>`;
 }
 function findById(id){
+  if (PERS && id[0] === "P") { for (const m of PERS.movies) if (m.id === id) return m; for (const x of PERS.series) { if (x.id === id) return x; const e = x.eps.find(e => e.id === id); if (e) return e; } return null; }
   if (!LIB) return null;
   for (const l of [LIB.movies, LIB.series, LIB.albums]) { const f = l.find(x => x.id === id); if (f) return f; }
   for (const s of LIB.series) { const f = s.eps.find(e => e.id === id); if (f) return f; }
@@ -644,6 +681,7 @@ const norm = t => (t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u03
 function match(item){ if (!query) return true; const q = norm(query); return norm(item.title + " " + (item.artist || "") + " " + (item.year || "")).includes(q); }
 
 function setView(v){
+  if (v !== "personal" && PV) pvLock();
   view = v; stack = []; query = ""; $("#search").value = "";
   document.querySelectorAll("#nav button").forEach(b => b.classList.toggle("on", b.dataset.v === v));
   render();
@@ -661,18 +699,19 @@ function continueList(){
   return out.sort((a, b) => b.at - a.at).slice(0, 12);
 }
 function render(){
+  if (view === "personal" && !query) { const t = stack[stack.length - 1]; return t ? renderDetail(t) : renderPersonal(); }
   if (!LIB) return renderWelcome();
   const top = stack[stack.length - 1];
   if (top) return renderDetail(top);
   if (query) return renderSearch();
   let h = "";
-  const M = LIB.movies.filter(match), S = LIB.series.filter(match), A = LIB.albums.filter(match);
+  const M = LIB.movies.filter(match), S = LIB.series.filter(match);
   if (view === "home") {
     h = homeHTML();
-    if (!h) h = `<div class="empty"><p>No he encontrado vídeos, enlaces .strm ni música en esta carpeta. Pulsa «Carpeta» arriba a la derecha y elige otra.</p></div>`;
+    if (!h) h = `<div class="empty"><p>No he encontrado vídeos ni enlaces .strm en tus carpetas. Pulsa «📁 Carpetas» arriba a la derecha para añadir o cambiar carpetas.</p></div>`;
   } else {
-    const list = view === "movies" ? M : view === "series" ? S : A;
-    const name = { movies: "Películas", series: "Series", music: "Música" }[view];
+    const list = view === "series" ? S : M;
+    const name = view === "series" ? "Series" : "Películas";
     h = `<h2>${name} <span class="cs">(${list.length})</span></h2>` + (list.length ? `<div class="grid">${list.map(x => card(x)).join("")}</div>` : `<p class="cs">Nada por aquí.</p>`);
   }
   if (PENDING.length) h = `<div class="hint"><span>No pude leer: <b>${PENDING.map(i => esc(issueText(i))).join("; ")}</b>.</span><button class="btn" id="fixPerm">${PENDING.some(i => i.e && i.e.code === "perm") ? "Dar permiso" : "Reintentar"}</button><button class="btn ghost" onclick="openSettings('', 'src')">📁 Carpetas</button></div>` + h;
@@ -691,19 +730,26 @@ function renderWelcome(){
   main.innerHTML = `<div class="empty">
     ${view !== "home" ? '<p style="color:#e8b84a;font-weight:600">Todavía no has añadido ninguna carpeta. Pulsa «Elegir carpeta» o «Conectar con Dropbox».</p>' : ""}
     <h1>Tu biblioteca</h1>
-    <p>${CAN_LOCAL ? "Añade las carpetas donde guardas tus películas, series y música: del equipo o de Dropbox. Puedes añadir todas las que quieras. Nada se sube a internet." : "Conecta tu Dropbox para leer tus .strm, películas y música. Nada se sube a internet."}</p>
+    <p>${CAN_LOCAL ? "Añade las carpetas donde guardas tus películas y series: del equipo o de Dropbox. Puedes añadir todas las que quieras. Nada se sube a internet." : "Conecta tu Dropbox para leer tus .strm y películas. Nada se sube a internet."}</p>
     <div class="btns" id="wbtns">${has ? '<button class="btn" id="openLib">Abrir mi biblioteca</button>' : ""}${CAN_LOCAL ? `<button class="btn ${has ? "ghost" : ""}" id="pick">Elegir carpeta</button>` : ""}<button class="btn ghost" id="dbxOpen">☁ ${lsGet(DK.ref) ? "Añadir carpeta de Dropbox" : "Conectar con Dropbox"}</button></div>
     <div class="tips"><b>Para que quede bonito:</b><br>
     · Películas: <code>Películas/Interstellar (2014)/Interstellar (2014).mp4</code><br>
     · Series: <code>Series/Breaking Bad/Season 01/Breaking Bad S01E01.mp4</code><br>
-    · Música: <code>Música/Queen/A Night at the Opera/01 - Death on Two Legs.mp3</code><br>
-    · Carátulas: pon una imagen llamada <code>poster.jpg</code> (o <code>cover.jpg</code> en música) dentro de cada carpeta.<br>
+    · Carátulas: pon una imagen llamada <code>poster.jpg</code> dentro de cada carpeta.<br>
     · Subtítulos: <code>.srt</code> con el mismo nombre que el vídeo.<br>· También funcionan los archivos <code>.strm</code> (enlaces a vídeos online).</div></div>`;
   if ($("#pick")) $("#pick").onclick = pickFolder;
   if ($("#openLib")) $("#openLib").onclick = () => loadLibrary("first", true);
   $("#dbxOpen").onclick = () => openSettings("", lsGet(DK.ref) ? "src" : true);
 }
 function renderDetail(item, keep){
+  try { return item.pers ? renderPersDetail(item, keep) : renderDetail0(item, keep); }
+  catch(e) {
+    console.error(e);
+    main.innerHTML = `<button class="back" id="back">← Volver</button><div class="empty" style="margin-top:30px"><p>No he podido dibujar esta ficha.</p><p class="cs">${esc(e.message || String(e))}</p></div>`;
+    $("#back").onclick = () => { stack.pop(); render(); };
+  }
+}
+function renderDetail0(item, keep){
   if (item.kind === "actor") return renderActor(item, keep);
   if (item.kind === "ext") return renderExt(item, keep);
   let h = `<button class="back" id="back">← Volver</button>`;
@@ -728,7 +774,7 @@ function renderDetail(item, keep){
     const bg = m && m.backdrop ? ` style="background-image:linear-gradient(rgba(16,17,20,.82),#101114),url(${IMG}w780${m.backdrop})"` : "";
     h += `<div class="hero2">${slHTML(m && m.backdrop ? [m.backdrop] : [])}<div class="detail"><div class="poster">${posterHTML(item, "")}</div><div class="info">
       <h1>${esc(m && m.title || item.title)}</h1>${m ? metaBlock(m, item) : ""}<div class="meta">${esc(item.year ? item.year + " · " : "")}${seasons.length} temporada${seasons.length > 1 ? "s" : ""} · ${item.eps.length} episodios</div>
-      <button class="btn" data-play="${esc((next ? next.ep : item.eps[0]).id)}">▶ ${next ? `Seguir: T${next.ep.season} E${next.ep.ep}` : "Empezar"}</button>
+      ${(next || item.eps[0]) ? `<button class="btn" data-play="${esc((next ? next.ep : item.eps[0]).id)}">▶ ${next ? `Seguir: T${next.ep.season} E${next.ep.ep}` : "Empezar"}</button>` : ""}
       <div class="seasons">${seasons.map(s => `<button data-season="${s}" class="${s === item._season ? "on" : ""}">${s === 0 ? "Especiales" : "Temporada " + s}</button>`).join("")}</div>
       </div></div></div>
       ${(() => {
@@ -798,11 +844,11 @@ main.addEventListener("click", e => {
 document.querySelectorAll("#nav button").forEach(b => b.onclick = () => setView(b.dataset.v));
 let searchT;
 $("#search").addEventListener("input", e => {
-  query = e.target.value.trim(); stack = []; render();
+  query = e.target.value.trim(); if (query && PV) pvLock(); stack = []; render();
   clearTimeout(searchT);
   if (query) { preloadMetas(); searchT = setTimeout(() => searchPeople(query), 400); }
 });
-/* ---------- Búsqueda (películas, series, música, actores) ---------- */
+/* ---------- Búsqueda (películas, series, actores) ---------- */
 let preloaded = false;
 async function preloadMetas(){
   if (preloaded || !LIB) return; preloaded = true;
@@ -831,7 +877,7 @@ function personPill(p, sub){
   return `<a class="pill" href="https://www.themoviedb.org/person/${p.id}" data-person="${p.id}" data-name="${esc(p.name)}" data-photo="${esc(p.photo || "")}"><span class="av">${p.photo ? `<img alt="" loading="lazy" src="${IMG}w185${p.photo}">` : esc((p.name || "?")[0])}</span><span class="tx"><b>${esc(p.name)}</b><span>${esc(sub || "")}</span></span></a>`;
 }
 function renderSearch(){
-  const M = LIB.movies.filter(match), S = LIB.series.filter(match), A = LIB.albums.filter(match);
+  const M = LIB.movies.filter(match), S = LIB.series.filter(match), A = [];
   const nq = norm(query), local = new Map();
   for (const x of [...LIB.movies, ...LIB.series]) {
     for (const c of (x.meta && x.meta.cast) || []) if (c.id && norm(c.n).includes(nq)) {
@@ -846,7 +892,6 @@ function renderSearch(){
   else if (getKey() && peopleBusy === query) h += `<p class="cs">Buscando actores…</p>`;
   if (M.length) h += `<h2>Películas <span class="cs">(${M.length})</span></h2><div class="grid">${M.slice(0, 60).map(x => card(x)).join("")}</div>`;
   if (S.length) h += `<h2>Series <span class="cs">(${S.length})</span></h2><div class="grid">${S.slice(0, 60).map(x => card(x)).join("")}</div>`;
-  if (A.length) h += `<h2>Música <span class="cs">(${A.length})</span></h2><div class="grid">${A.slice(0, 60).map(x => card(x)).join("")}</div>`;
   if (!M.length && !S.length && !A.length && !people.length && peopleBusy !== query) h += `<p class="cs">No hay resultados.${getKey() ? "" : " Para buscar también actores, conecta TheMovieDB en ⚙ Ajustes."}</p>`;
   else if (!getKey() && !people.length) h += `<p class="cs" style="margin-top:18px">Para buscar actores, conecta TheMovieDB en <a href="#" onclick="openSettings();return false">⚙ Ajustes</a>.</p>`;
   main.innerHTML = h;
@@ -860,7 +905,7 @@ function srtToVtt(t){ return "WEBVTT\n\n" + t.replace(/\r/g, "").replace(/(\d+:\
 async function playVideo(item, fromStart){
   closeAudio();
   VCUR = item;
-  $("#vtitle").textContent = item.kind === "episode" ? `${item.show.title} · T${item.season} E${item.ep} · ${item.title}` : item.title;
+  $("#vtitle").textContent = item.kind === "episode" ? `${pT(item.show)} · T${item.season} E${item.ep} · ${item.title}` : pT(item);
   const nx = nextEp(item); $("#vnext").style.display = nx ? "" : "none";
   $("#vmsg").classList.remove("on");
   video.querySelectorAll("track").forEach(t => t.remove());
@@ -1001,6 +1046,7 @@ function slim(d, type){
   return { id: d.id, title: d.name, overview: d.overview, tagline: d.tagline, poster: d.poster_path, backdrop: d.backdrop_path, rating: d.vote_average, votes: d.vote_count, year: (d.first_air_date || "").slice(0, 4), runtime: (d.episode_run_time || [])[0], genres: (d.genres || []).map(g => g.name), cast: castOf(d), director: (d.created_by || []).map(c => c.name).join(", "), seasons: d.number_of_seasons };
 }
 function ensureMeta(item){
+  if (item.pers) return Promise.resolve(null);
   if (item.meta !== undefined) return Promise.resolve(item.meta);
   if (item._mp) return item._mp;
   if (!getKey() || keyBad) return Promise.resolve(null);
@@ -1029,6 +1075,7 @@ function ensureMeta(item){
   return item._mp;
 }
 async function ensureSeason(item, n){
+  if (item.pers) return null;
   item._seasons = item._seasons || {};
   if (item._seasons[n] !== undefined) return item._seasons[n];
   const m = await ensureMeta(item); if (!m) return null;
@@ -1236,7 +1283,6 @@ function homeHTML(){
   if (!RAND) RAND = shuffled(LIB.movies.concat(LIB.series)).slice(0, 20);
   if (RAND.length) h += `<h2>Para esta noche <button class="mini" data-reshuffle="1">🎲 Otras</button></h2><div class="row">${RAND.map(x => card(x)).join("")}</div>`;
   if (LIB.series.length) h += `<h2>Series <span class="cs">(${LIB.series.length})</span></h2><div class="row">${LIB.series.slice(0, 30).map(x => card(x)).join("")}</div>`;
-  if (LIB.albums.length) h += `<h2>Música <span class="cs">(${LIB.albums.length} álbumes)</span></h2><div class="row">${LIB.albums.slice(0, 30).map(x => card(x)).join("")}</div>`;
   return h;
 }
 function metaBlock(m, item){
@@ -1347,11 +1393,11 @@ function openSettings(msg, where){
   const t = where === "src" ? $("#srcSec") : where ? $("#dbxSec") : null;
   if (t) setTimeout(() => t.scrollIntoView({ behavior: "smooth" }), 50); else $("#settings .box").scrollTop = 0;
 }
-const KINDS = { auto: "Detectar solo", movies: "Películas", series: "Series", music: "Música" };
+const KINDS = { auto: "Detectar solo", movies: "Películas", series: "Series", personal: "Personal" };
 function renderSrcList(){
   const l = getSources(), box = $("#srcList");
   box.innerHTML = l.length ? l.map(x => `<div class="srow"><span class="si">${x.type === "dropbox" ? "☁" : "💻"}</span><span class="sn"><b>${esc(x.label)}</b><span class="cs">${esc(x.type === "dropbox" ? x.path : "carpeta del equipo")}${PENDING.some(i => i.src.id === x.id) ? ' · <span style="color:#e8b84a">' + esc(issueText(PENDING.find(i => i.src.id === x.id))) + "</span>" : ""}</span></span>
-    <select data-sk="${x.id}">${Object.entries(KINDS).map(([k, v]) => `<option value="${k}" ${x.kind === k ? "selected" : ""}>${v}</option>`).join("")}</select><button class="btn ghost" data-rm="${x.id}">Quitar</button></div>`).join("") : '<p class="cs">Todavía no has añadido ninguna carpeta.</p>';
+    <select data-sk="${x.id}">${Object.entries(KINDS).filter(([k]) => k !== "personal").map(([k, v]) => `<option value="${k}" ${x.kind === k ? "selected" : ""}>${v}</option>`).join("")}</select><button class="btn ghost" data-rm="${x.id}">Quitar</button></div>`).join("") : '<p class="cs">Todavía no has añadido ninguna carpeta.</p>';
 }
 $("#srcList").addEventListener("change", e => { const id = e.target.dataset.sk; if (!id) return; saveSources(getSources().map(x => x.id === id ? { ...x, kind: e.target.value } : x)); loadLibrary(LIB ? "refresh" : "first", true); });
 $("#srcList").addEventListener("click", async e => {
@@ -1365,6 +1411,7 @@ function addDropboxSource(path){
   const msg = $("#srcMsg"); path = normFolder(path);
   if (!lsGet(DK.ref)) { msg.textContent = "Primero conecta tu Dropbox (más abajo)."; $("#dbxSec").scrollIntoView({ behavior: "smooth" }); return; }
   if (!path) { msg.textContent = "Elige o escribe la carpeta de Dropbox, por ejemplo /Emby/TV"; return; }
+  if ($("#srcKind").value === "personal") return addPersonalDropbox(path);
   if (getSources().some(x => x.type === "dropbox" && normFolder(x.path).toLowerCase() === path.toLowerCase())) { msg.textContent = "Esa carpeta ya está añadida."; return; }
   saveSources([...getSources(), { id: newId(), type: "dropbox", label: uniqueLabel(path.split("/").pop() || "Dropbox"), path, kind: $("#srcKind").value }]);
   $("#srcPath").value = ""; msg.textContent = "Añadida. Leyendo…"; renderSrcList(); brSuggest();
@@ -1429,6 +1476,386 @@ $("#keySave").onclick = async () => {
 $("#settings").addEventListener("click", e => { if (e.target.id === "settings") $("#settings").classList.remove("on"); });
 
 function toast(m){ const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 3500); }
+
+/* ====================== PERSONAL (con contraseña) ======================
+   Los datos que editas (títulos, sinopsis, imágenes, reparto, progreso y carpetas) se guardan
+   CIFRADOS (AES-GCM, clave derivada de tu contraseña con PBKDF2) en este navegador.
+   Personal nunca consulta TheMovieDB y nunca entra en Inicio, buscador ni «seguir viendo». */
+const PV_KEY = "pvault", PREF = "§P";
+let PV = null, PVKEY = null, PVSALT = "", PVITER = 250000, PERS = null, PBUSY = false, PMAN = false, PFILTER = "", PDRAFT = null, PEDITING = null, pvSaveT = 0, pvIdleT = 0, pvHideT = 0, PWIPE = false;
+const TE = new TextEncoder(), TD = new TextDecoder();
+const b64 = buf => { let s = ""; const a = new Uint8Array(buf); for (let i = 0; i < a.length; i += 8192) s += String.fromCharCode.apply(null, a.subarray(i, i + 8192)); return btoa(s); };
+const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const pT = it => (it && it.ed && it.ed.title) || (it && it.title) || "";
+const pY = it => (it.ed && it.ed.year) || it.year || "";
+async function pvDerive(pw, saltB64, iter){
+  const base = await crypto.subtle.importKey("raw", TE.encode(pw), "PBKDF2", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey({ name: "PBKDF2", salt: unb64(saltB64), iterations: iter, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+}
+async function pvSeal(key, obj){ const iv = crypto.getRandomValues(new Uint8Array(12)); const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, TE.encode(JSON.stringify(obj))); return { iv: b64(iv), data: b64(ct) }; }
+async function pvOpen(key, rec){ return JSON.parse(TD.decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(rec.iv) }, key, unb64(rec.data)))); }
+async function idbSetP(k, v){ const db = await idb(); return new Promise((res, rej) => { const tx = db.transaction("kv", "readwrite"); tx.objectStore("kv").put(v, k); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); }
+async function idbDelP(k){ const db = await idb(); return new Promise(res => { const tx = db.transaction("kv", "readwrite"); tx.objectStore("kv").delete(k); tx.oncomplete = res; tx.onerror = res; }); }
+async function pvSaveNow(){
+  clearTimeout(pvSaveT); pvSaveT = 0;
+  const P = PV, K = PVKEY, S = PVSALT, I = PVITER; if (!P || !K) return;
+  const sealed = await pvSeal(K, P);
+  await idbSetP(PV_KEY, { v: 1, salt: S, iter: I, ...sealed });
+}
+function pvSave(){ clearTimeout(pvSaveT); pvSaveT = setTimeout(pvSaveNow, 1500); }
+const pvNorm = o => { o = o || {}; o.sources = o.sources || []; o.items = o.items || {}; o.prog = o.prog || {}; return o; };
+async function pvCreate(pw){
+  const salt = b64(crypto.getRandomValues(new Uint8Array(16)));
+  PVSALT = salt; PVITER = 250000; PVKEY = await pvDerive(pw, salt, PVITER); PV = pvNorm({}); await pvSaveNow();
+}
+async function pvUnlock(pw){
+  const rec = await idbGet(PV_KEY); if (!rec) throw new Error("novault");
+  const key = await pvDerive(pw, rec.salt, rec.iter);
+  const obj = await pvOpen(key, rec);            // si la contraseña es mala, esto falla
+  PVKEY = key; PVSALT = rec.salt; PVITER = rec.iter; PV = pvNorm(obj);
+}
+/* ---- bloqueo ---- */
+function pvLock(why){
+  if (!PV) return;
+  if (pvSaveT) pvSaveNow();
+  PV = PVKEY = PERS = null; PMAN = false; PEDITING = PDRAFT = null; PFILTER = ""; PWIPE = false;
+  clearTimeout(pvIdleT); clearTimeout(pvHideT);
+  if (VCUR && VCUR.entry && VCUR.entry.path.startsWith(PREF)) {
+    VCUR = null; clearTimeout(audioT); video.pause(); video.removeAttribute("src"); video.load();
+    vp.classList.remove("on"); document.body.style.overflow = ""; if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  }
+  for (const k of [...urlCache.keys()]) if (k.startsWith(PREF)) urlCache.delete(k);
+  stack = stack.filter(x => !x.pers);
+  if (view === "personal" && !query) render();
+  if (why) toast(why);
+}
+function pvTouch(){ if (!PV) return; clearTimeout(pvIdleT); pvIdleT = setTimeout(pvIdle, 5 * 60 * 1000); }
+function pvIdle(){ if (!PV) return; if (VCUR && VCUR.entry.path.startsWith(PREF) && !video.paused) return pvTouch(); pvLock("Personal se bloqueó por inactividad."); }
+["pointerdown", "keydown", "touchstart", "wheel"].forEach(ev => addEventListener(ev, pvTouch, { passive: true, capture: true }));
+document.addEventListener("visibilitychange", () => { if (!PV) return; if (document.hidden) pvHideT = setTimeout(() => pvLock("Personal se bloqueó al salir de la página."), 60000); else clearTimeout(pvHideT); });
+/* ---- formulario de contraseña (pantalla y ventana) ---- */
+async function pvForm(box, done){
+  const exists = !!(await idbGet(PV_KEY));
+  const imp = `<details><summary class="cs" style="cursor:pointer">Ya tengo un archivo de copia de seguridad</summary>
+    <label>Contraseña de esa copia<input type="password" class="ipw" autocomplete="off"></label>
+    <div class="btns"><button class="btn ghost ifile">Elegir archivo y restaurar…</button><input type="file" class="ifin" accept=".mbp,application/json" hidden></div></details>`;
+  box.innerHTML = exists ? `<div class="pf"><h2>🔒 Personal</h2><p class="cs">Zona protegida. Escribe tu contraseña para entrar.</p>
+    <label>Contraseña<input type="password" class="pw1" autocomplete="current-password"></label>
+    <div class="btns"><button class="btn go">Entrar</button></div><div class="pmsg cs"></div>
+    <details><summary class="cs" style="cursor:pointer">¿Olvidaste la contraseña?</summary>
+    <p class="cs">No se puede recuperar: así es como protege. Solo puedes borrar todo lo de Personal y empezar de cero (las carpetas y archivos originales no se tocan).</p>
+    <button class="btn ghost wipe">Borrar todo lo de Personal</button></details></div>`
+  : `<div class="pf"><h2>🔒 Crear tu zona Personal</h2><p class="cs">Elige una contraseña. Se te pedirá cada vez que entres, y se vuelve a bloquear sola al salir, recargar o dejarla un rato sin tocar.</p>
+    <label>Contraseña (mínimo 6 caracteres)<input type="password" class="pw1" autocomplete="new-password"></label>
+    <label>Repítela<input type="password" class="pw2" autocomplete="new-password"></label>
+    <label style="display:flex;gap:10px;align-items:flex-start"><input type="checkbox" class="ok" style="width:auto;margin-top:4px"><span>Entiendo que, si la olvido, no hay manera de recuperarla.</span></label>
+    <div class="btns"><button class="btn go">Crear y entrar</button></div><div class="pmsg cs"></div>
+    <p class="cs">Es una protección de privacidad sencilla, no una caja fuerte: lo que edites aquí (títulos, sinopsis, imágenes, reparto) se guarda cifrado en este navegador, pero los vídeos son los de tu carpeta y solo los protege la contraseña de tu Dropbox o de tu equipo.</p>${imp}</div>`;
+  const $$ = s => box.querySelector(s), msg = $$(".pmsg");
+  const go = async () => {
+    const pw = $$(".pw1").value;
+    try {
+      if (exists) { msg.textContent = "Comprobando…"; await pvUnlock(pw); }
+      else {
+        if (pw.length < 6) { msg.textContent = "Mínimo 6 caracteres."; return; }
+        if (pw !== $$(".pw2").value) { msg.textContent = "Las dos contraseñas no coinciden."; return; }
+        if (!$$(".ok").checked) { msg.textContent = "Marca la casilla para continuar."; return; }
+        msg.textContent = "Creando…"; await pvCreate(pw);
+      }
+    } catch(e) { msg.textContent = exists ? "Contraseña incorrecta." : "No pude crear la zona: " + (e.message || e); return; }
+    pvTouch(); done(true);
+  };
+  $$(".go").onclick = go;
+  box.querySelectorAll("input[type=password]").forEach(i => i.addEventListener("keydown", e => { if (e.key === "Enter") go(); }));
+  if ($$(".wipe")) $$(".wipe").onclick = async e => {
+    if (!PWIPE) { PWIPE = true; e.target.textContent = "Pulsa otra vez para borrar definitivamente"; return; }
+    PWIPE = false; await idbDelP(PV_KEY); toast("Personal borrado. Puedes crear una contraseña nueva."); pvForm(box, done);
+  };
+  if ($$(".ifile")) {
+    $$(".ifile").onclick = () => { if (!$$(".ipw").value) { msg.textContent = "Escribe primero la contraseña de la copia."; return; } $$(".ifin").click(); };
+    $$(".ifin").onchange = async e => {
+      const f = e.target.files[0]; if (!f) return;
+      try { msg.textContent = "Restaurando…"; await pvImportText(await f.text(), $$(".ipw").value, false); pvTouch(); done(true); }
+      catch(err) { msg.textContent = "No pude abrir esa copia: contraseña incorrecta o archivo no válido."; }
+    };
+  }
+  const f = $$(".pw1"); if (f) setTimeout(() => f.focus(), 50);
+}
+function pvEnsure(){
+  if (PV) return Promise.resolve(true);
+  return new Promise(res => {
+    const m = $("#pvmodal"); m.classList.add("on");
+    m._cancel = () => { m.classList.remove("on"); res(false); };
+    pvForm($("#pvbox"), ok => { m.classList.remove("on"); res(ok); });
+  });
+}
+$("#pvmodal").addEventListener("click", e => { if (e.target.id === "pvmodal" || e.target.id === "pvx") $("#pvmodal")._cancel && $("#pvmodal")._cancel(); });
+function pvGate(){
+  main.innerHTML = '<div class="empty" style="margin-top:50px"><div id="gbox"></div></div>';
+  pvForm($("#gbox"), () => { PERS = null; render(); });
+}
+/* ---- copia de seguridad ---- */
+async function pvExport(){
+  const sealed = await pvSeal(PVKEY, PV);
+  const blob = new Blob([JSON.stringify({ mbp: 1, salt: PVSALT, iter: PVITER, ...sealed })], { type: "application/json" });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "Personal-respaldo.mbp"; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+async function pvImportText(txt, pw, merge){
+  const rec = JSON.parse(txt); if (!rec.salt || !rec.iv || !rec.data) throw new Error("formato");
+  const key = await pvDerive(pw, rec.salt, rec.iter || 250000);
+  const obj = pvNorm(await pvOpen(key, rec));
+  if (!merge) { PVKEY = key; PVSALT = rec.salt; PVITER = rec.iter || 250000; obj.sources = obj.sources.filter(x => x.type === "dropbox"); PV = obj; }
+  else {
+    Object.assign(PV.items, obj.items); Object.assign(PV.prog, obj.prog);
+    for (const s of obj.sources) if (s.type === "dropbox" && !PV.sources.some(x => x.type === "dropbox" && normFolder(x.path).toLowerCase() === normFolder(s.path).toLowerCase())) PV.sources.push({ ...s, id: newId() });
+  }
+  await pvSaveNow();
+}
+/* ---- añadir carpetas Personal ---- */
+async function pvAfterAdd(){
+  $("#settings").classList.remove("on"); PMAN = false; PERS = null; setView("personal");
+}
+async function addPersonalLocal(){
+  const msg = $("#srcMsg");
+  if (!hasFSA) { msg.textContent = "Este navegador no deja elegir carpetas del equipo. Usa una carpeta de Dropbox."; return; }
+  if (!await pvEnsure()) return;
+  try {
+    const h = await window.showDirectoryPicker({ id: "mibiblio-personal", mode: "read" });
+    const src = { id: newId(), type: "local", name: h.name, kind: "auto" };
+    await idbSet("src:" + src.id, h); PV.sources.push(src); await pvSaveNow(); pvAfterAdd();
+  } catch(e) { if (e.name !== "AbortError") msg.textContent = "No pude abrir la carpeta (" + (e.name || "error") + ")."; }
+}
+async function addPersonalDropbox(path){
+  const msg = $("#srcMsg");
+  if (!await pvEnsure()) return;
+  if (PV.sources.some(x => x.type === "dropbox" && normFolder(x.path).toLowerCase() === path.toLowerCase())) { msg.textContent = "Esa carpeta ya está en Personal."; return; }
+  PV.sources.push({ id: newId(), type: "dropbox", name: leafOf(path) || "Dropbox", path, kind: "auto" }); await pvSaveNow(); $("#srcPath").value = ""; pvAfterAdd();
+}
+$("#srcKind").addEventListener("change", () => { $("#srcMsg").textContent = $("#srcKind").value === "personal" ? "🔒 Esta carpeta irá a Personal: oculta, con contraseña y sin consultar TheMovieDB. Te pediré la contraseña al añadirla." : ""; });
+/* ---- leer carpetas Personal ---- */
+async function pvScan(manual){
+  if (!PV || PBUSY) return;
+  const P = PV; PBUSY = true; const issues = [], all = [];
+  for (const s of P.sources) {
+    try { all.push(...await scanSource({ id: s.id, type: s.type, path: s.path, label: PREF + s.id, kind: s.kind || "auto" }, manual)); }
+    catch(e) { issues.push({ s, e }); }
+  }
+  PBUSY = false;
+  if (PV !== P) return;
+  const { movies, series } = parse(all);
+  const prep = it => { it.pers = 1; it.id = "P" + it.id; it.pkey = it.kind === "series" ? it.id.slice(1) : "m:" + it.entry.path.replace(/^§P[^/]*\//, ""); it.ed = P.items[it.pkey] || null; };
+  movies.forEach(prep); series.forEach(s => { prep(s); s.eps.forEach(e => { e.id = "P" + e.id; e.pers = 1; }); });
+  PERS = { movies, series, issues };
+  stack = stack.map(x => x.pers ? findById(x.id) : x).filter(Boolean);
+  if (view === "personal" && !PEDITING && !query && !vp.classList.contains("on")) render();
+}
+const pIssue = i => { const e = i.e || {}, n = "«" + (i.s.name || "carpeta") + "»"; return e.code === "perm" ? "falta permiso para leer " + n : e.code === "nohandle" ? n + ": hay que volver a elegir la carpeta (quítala y añádela otra vez)" : e.code === "invalid_grant" || e.message === "nodbx" ? "la conexión con Dropbox caducó" : n + ": " + String(e.message || e.name || "error").slice(0, 80); };
+/* ---- pantalla principal de Personal ---- */
+function persPoster(it){
+  const ed = it.ed || {};
+  if (ed.poster) return `<img alt="" src="${esc(ed.poster)}">`;
+  return `<div class="pslot" data-pid="${esc(it.id)}">${placeholder(pT(it), "")}</div>`;
+}
+function persCard(it){
+  const ed = it.ed || {};
+  const sub = it.kind === "series" ? (pY(it) ? pY(it) + " · " : "") + it.eps.length + " episodios" : pY(it);
+  const q = norm([pT(it), pY(it), (ed.cast || []).map(c => c.n).join(" "), (ed.genres || []).join(" ")].join(" "));
+  return `<button class="card" data-id="${esc(it.id)}" data-pq="${esc(q)}"><div class="poster">${persPoster(it)}</div><div class="ct">${esc(pT(it))}</div><div class="cs">${esc(sub)}</div></button>`;
+}
+async function persHydrate(){
+  for (const el of main.querySelectorAll(".pslot")) {
+    const it = findById(el.dataset.pid); if (!it || !it.poster) continue;
+    try { el.innerHTML = `<img alt="" loading="lazy" src="${await urlOf(it.poster)}">`; } catch(e) {}
+  }
+}
+function renderPersonal(){
+  if (!PV) return pvGate();
+  if (PEDITING) return renderPersEdit();
+  if (PMAN) return renderPersManage();
+  if (!PERS) {
+    if (!PV.sources.length) PERS = { movies: [], series: [], issues: [] };
+    else { main.innerHTML = '<div id="loading">Leyendo Personal…</div>'; if (!PBUSY) pvScan(true); return; }
+  }
+  let h = `<div class="phead"><h2 style="margin:0">🔒 Personal</h2><span class="grow"></span><button class="btn ghost" data-pa="man">⚙ Carpetas y copia</button><button class="btn ghost" data-pa="lock">🔒 Bloquear ahora</button></div>`;
+  if (PERS.issues.length) h += `<div class="hint" style="margin-top:14px"><span>No pude leer: <b>${PERS.issues.map(i => esc(pIssue(i))).join("; ")}</b>.</span><button class="btn" data-pa="rescan">Reintentar</button></div>`;
+  if (!PV.sources.length) h += `<div class="empty" style="margin-top:30px"><p>Todavía no has enlazado ninguna carpeta a Personal.</p><div class="btns"><button class="btn" data-pa="addsrc">+ Añadir carpeta a Personal</button></div></div>`;
+  else if (!PERS.movies.length && !PERS.series.length) h += `<p class="cs" style="margin-top:20px">No encontré vídeos ni .strm en tus carpetas de Personal.</p>`;
+  else {
+    h += `<input id="pfilter" type="search" placeholder="Buscar en Personal (título, actor, etiqueta)…" autocomplete="off" style="width:100%;max-width:420px;margin-top:14px">`;
+    if (PERS.movies.length) h += `<h2>Películas <span class="cs">(${PERS.movies.length})</span></h2><div class="grid">${PERS.movies.map(persCard).join("")}</div>`;
+    if (PERS.series.length) h += `<h2>Series <span class="cs">(${PERS.series.length})</span></h2><div class="grid">${PERS.series.map(persCard).join("")}</div>`;
+    h += `<p class="cs" style="margin-top:22px">Abre una ficha y pulsa «✏ Editar» para poner carátula, sinopsis, reparto…</p>`;
+  }
+  main.innerHTML = h; persHydrate();
+  const fi = $("#pfilter"); if (fi) { fi.value = PFILTER; persFilter(); }
+}
+function persFilter(){ const q = norm(PFILTER); main.querySelectorAll(".card[data-pq]").forEach(c => c.style.display = !q || c.dataset.pq.includes(q) ? "" : "none"); }
+function persNext(s){
+  let last = null;
+  for (const e of s.eps) { const p = progOf(e.entry.path); if (p && (!last || p.at > last.p.at)) last = { e, p }; }
+  return last ? (last.p.done ? s.eps[s.eps.indexOf(last.e) + 1] || null : last.e) : null;
+}
+function renderPersDetail(item, keep){
+  const ed = item.ed || {}, series = item.kind === "series";
+  let seasons = [], eps = [], first = item;
+  if (series) {
+    seasons = [...new Set(item.eps.map(e => e.season))];
+    if (item._season == null || !seasons.includes(item._season)) item._season = seasons[0];
+    eps = item.eps.filter(e => e.season === item._season); first = persNext(item) || item.eps[0];
+  }
+  const p = !series ? progOf(item.entry.path) : null;
+  const bits = [pY(item), ed.runtime ? ed.runtime + " min" : "", series ? seasons.length + " temporada" + (seasons.length > 1 ? "s" : "") + " · " + item.eps.length + " episodios" : ""].filter(Boolean).join(" · ");
+  const bg = ed.backdrop ? `<div class="pbg" style="background-image:url('${esc(ed.backdrop)}')"></div>` : "";
+  const hue0 = hue(pT(item));
+  let h = `<button class="back" id="back">← Volver</button>
+    <div class="hero2" style="background:linear-gradient(140deg,hsl(${hue0} 35% 22%),#101114)">${bg}<div class="detail"><div class="poster">${persPoster(item)}</div><div class="info">
+    <h1>${esc(pT(item))}</h1>${ed.tagline ? `<div class="tag">${esc(ed.tagline)}</div>` : ""}
+    <div class="meta">${esc(bits)}${ed.rating ? ` · <span class="rate">★ ${(+ed.rating).toFixed(1)}</span>` : ""}</div>
+    ${ed.genres && ed.genres.length ? `<div class="gen">${ed.genres.map(g => `<span>${esc(g)}</span>`).join("")}</div>` : ""}
+    ${ed.overview ? `<div class="ov">${esc(ed.overview)}</div>` : '<p class="cs">Sin sinopsis todavía. Pulsa «✏ Editar» para escribirla.</p>'}
+    ${p && p.done ? '<div class="seen" style="margin-bottom:10px">✓ Vista</div>' : ""}
+    ${first ? `<button class="btn" data-play="${esc(first.id)}">${series ? (persNext(item) ? `▶ Seguir: T${first.season} E${first.ep}` : "▶ Empezar") : (p && !p.done && p.t > 30 ? "▶ Continuar (" + fmt(p.t) + ")" : "▶ Reproducir")}</button>` : ""}
+    ${p && !p.done && p.t > 30 ? ` <button class="btn ghost" data-play="${esc(item.id)}" data-start="0">Desde el principio</button>` : ""}
+    <button class="btn ghost" data-pa="edit">✏ Editar</button>
+    ${series ? `<div class="seasons">${seasons.map(s => `<button data-season="${s}" class="${s === item._season ? "on" : ""}">${s === 0 ? "Especiales" : "Temporada " + s}</button>`).join("")}</div>` : ""}
+    </div></div></div>`;
+  if (series) {
+    h += `<div class="epsec"><h2>${item._season === 0 ? "Especiales" : "Temporada " + item._season} <span class="cs">(${eps.length} episodio${eps.length > 1 ? "s" : ""})</span></h2><div class="eplist">${eps.map(e => {
+      const pr = progOf(e.entry.path), pct = pr && !pr.done ? Math.round(pr.t / pr.d * 100) : 0;
+      return `<button class="ep${pr && pr.done ? " seen" : ""}" data-play="${esc(e.id)}" title="${esc(e.title)}"${pct ? ` style="--pct:${pct}%"` : ""}>${pr && pr.done ? "✓ " : ""}${e.ep ? "Episodio " + e.ep : esc(e.title || "Episodio")}</button>`;
+    }).join("")}</div></div>`;
+  }
+  if (ed.cast && ed.cast.length) h += `<h2>Reparto</h2><div class="pills">${ed.cast.map(c => `<button class="pill" data-pa="actor" data-n="${esc(c.n)}" title="Ver todo lo que tengo de ${esc(c.n)} en Personal"><span class="av">${c.p ? `<img alt="" src="${esc(c.p)}">` : esc((c.n || "?")[0])}</span><span class="tx"><b>${esc(c.n)}</b><span>${esc(c.r || "")}</span></span></button>`).join("")}</div>`;
+  h += `<p class="cs" style="margin-top:20px">🔒 Ficha de Personal: datos puestos a mano, sin consultar TheMovieDB.</p>`;
+  main.innerHTML = h;
+  $("#back").onclick = () => { stack.pop(); render(); };
+  persHydrate();
+  if (!keep) scrollTo(0, 0);
+}
+/* ---- editor manual ---- */
+const imgOk = u => /^(data:image\/|https?:\/\/)/i.test(u || "");
+function readImg(file, maxW){
+  return new Promise((res, rej) => {
+    const fr = new FileReader();
+    fr.onload = () => { const im = new Image(); im.onload = () => { const k = Math.min(1, maxW / im.width), c = document.createElement("canvas"); c.width = Math.max(1, Math.round(im.width * k)); c.height = Math.max(1, Math.round(im.height * k)); c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); res(c.toDataURL("image/jpeg", .86)); }; im.onerror = () => rej(new Error("imagen")); im.src = fr.result; };
+    fr.onerror = () => rej(fr.error); fr.readAsDataURL(file);
+  });
+}
+function startEdit(it){
+  const ed = it.ed || {};
+  PEDITING = it;
+  PDRAFT = { title: ed.title || it.title, year: ed.year || it.year || "", rating: ed.rating || "", runtime: ed.runtime || "", tagline: ed.tagline || "", genres: (ed.genres || []).join(", "), overview: ed.overview || "", poster: ed.poster || "", backdrop: ed.backdrop || "", cast: (ed.cast || []).map(c => ({ n: c.n, r: c.r || "", p: c.p || "" })) };
+  renderPersEdit(); scrollTo(0, 0);
+}
+function imgField(name, label, hint){
+  const v = PDRAFT[name];
+  return `<div class="imgf"><div style="margin-top:14px;color:#ccd0d8">${label}</div><div class="imgrow"><div class="prev ${name}">${v ? `<img alt="" src="${esc(v)}">` : "Sin imagen"}</div><div class="imgctl">
+    <button class="btn ghost" data-pa="pick" data-f="${name}">📷 Subir imagen…</button><input type="file" accept="image/*" hidden data-file="${name}">
+    <input type="text" placeholder="…o pega aquí su dirección (https://…)" data-url="${name}" value="${/^https?:/i.test(v) ? esc(v) : ""}" autocomplete="off" autocapitalize="off">
+    <button class="btn ghost" data-pa="rmimg" data-f="${name}">Quitar</button><span class="cs">${hint}</span></div></div></div>`;
+}
+function castRows(){
+  return PDRAFT.cast.map((c, i) => `<div class="crow" data-ci="${i}"><div class="av">${c.p ? `<img alt="" src="${esc(c.p)}">` : "👤"}</div><div class="cmid">
+    <input type="text" class="cn" placeholder="Nombre del actor" value="${esc(c.n)}"><input type="text" class="cr" placeholder="Papel (opcional)" value="${esc(c.r)}">
+    <input type="text" class="cu" placeholder="Foto: dirección https://… (opcional)" value="${/^https?:/i.test(c.p) ? esc(c.p) : ""}" autocapitalize="off"></div>
+    <div class="cbtn"><button class="btn ghost" data-pa="cphoto" data-i="${i}">📷 Foto</button><input type="file" accept="image/*" hidden data-cfile="${i}"><button class="btn ghost" data-pa="cdel" data-i="${i}">✕</button></div></div>`).join("") || '<p class="cs">Todavía no hay actores.</p>';
+}
+function renderPersEdit(){
+  const it = PEDITING, d = PDRAFT;
+  main.innerHTML = `<div class="pf pedit"><button class="back" data-pa="cancel">← Cancelar y volver</button>
+    <h2 style="margin-top:6px">✏ Editar «${esc(it.title)}»</h2>
+    <p class="cs">Todo lo que escribas se guarda cifrado en este navegador. No se consulta TheMovieDB.</p>
+    <div class="grid2"><label>Título<input type="text" id="e_title" value="${esc(d.title)}"></label><label>Año<input type="text" id="e_year" inputmode="numeric" value="${esc(d.year)}"></label>
+    <label>Valoración (de 0 a 10)<input type="number" id="e_rating" min="0" max="10" step="0.1" value="${esc(d.rating)}"></label><label>Duración en minutos (opcional)<input type="number" id="e_runtime" min="0" value="${esc(d.runtime)}"></label></div>
+    <label>Frase o lema (opcional)<input type="text" id="e_tagline" value="${esc(d.tagline)}"></label>
+    <label>Géneros o etiquetas, separados por comas<input type="text" id="e_genres" value="${esc(d.genres)}" placeholder="Drama, Familia, Vacaciones 2019"></label>
+    <label>Sinopsis<textarea id="e_overview" rows="6">${esc(d.overview)}</textarea></label>
+    ${imgField("poster", "Carátula (imagen vertical)", "Se reduce sola para ocupar poco.")}
+    ${imgField("backdrop", "Imagen de fondo (horizontal)", "Sale detrás de la ficha.")}
+    <h3 style="margin:22px 0 4px">Reparto</h3><div id="e_cast">${castRows()}</div><button class="btn ghost" data-pa="addActor">+ Añadir actor</button>
+    <div class="btns" style="margin-top:22px"><button class="btn" data-pa="save">💾 Guardar</button><button class="btn ghost" data-pa="cancel">Cancelar</button></div></div>`;
+}
+function pedRead(){
+  const d = PDRAFT, v = id => ($("#" + id) || {}).value || "";
+  d.title = v("e_title"); d.year = v("e_year"); d.rating = v("e_rating"); d.runtime = v("e_runtime"); d.tagline = v("e_tagline"); d.genres = v("e_genres"); d.overview = v("e_overview");
+  main.querySelectorAll(".crow").forEach(r => { const c = d.cast[+r.dataset.ci]; if (!c) return; c.n = r.querySelector(".cn").value; c.r = r.querySelector(".cr").value; const u = r.querySelector(".cu").value.trim(); if (u && /^https?:\/\//i.test(u)) c.p = u; else if (!u && /^https?:/i.test(c.p)) c.p = ""; });
+}
+function pedSave(){
+  pedRead(); const d = PDRAFT, it = PEDITING;
+  const out = { title: d.title.trim() || it.title, year: d.year.trim(), rating: Math.min(10, Math.max(0, parseFloat(d.rating) || 0)), runtime: parseInt(d.runtime) || 0, tagline: d.tagline.trim(), genres: d.genres.split(",").map(x => x.trim()).filter(Boolean), overview: d.overview.trim(), poster: imgOk(d.poster) ? d.poster : "", backdrop: imgOk(d.backdrop) ? d.backdrop : "", cast: d.cast.filter(c => c.n.trim()).map(c => ({ n: c.n.trim(), r: c.r.trim(), p: imgOk(c.p) ? c.p : "" })) };
+  PV.items[it.pkey] = out; it.ed = out; pvSaveNow();
+  PEDITING = PDRAFT = null; render(); toast("Guardado.");
+}
+/* ---- carpetas y copia ---- */
+function renderPersManage(){
+  const srcs = PV.sources;
+  main.innerHTML = `<div class="pf pedit"><button class="back" data-pa="back">← Volver a Personal</button>
+    <h2 style="margin-top:6px">⚙ Carpetas y copia de seguridad</h2>
+    <h3>Carpetas de Personal</h3>
+    ${srcs.length ? srcs.map(x => `<div class="srow"><span class="si">${x.type === "dropbox" ? "☁" : "💻"}</span><span class="sn"><b>${esc(x.name || "Carpeta")}</b><span class="cs">${esc(x.type === "dropbox" ? x.path : "carpeta del equipo")}</span></span>
+      <select data-psk="${x.id}"><option value="auto" ${x.kind === "auto" ? "selected" : ""}>Detectar solo</option><option value="movies" ${x.kind === "movies" ? "selected" : ""}>Películas</option><option value="series" ${x.kind === "series" ? "selected" : ""}>Series</option></select>
+      <button class="btn ghost" data-pa="rmsrc" data-id="${x.id}">Quitar</button></div>`).join("") : '<p class="cs">Ninguna todavía.</p>'}
+    <div class="btns"><button class="btn" data-pa="addsrc">+ Añadir carpeta a Personal</button></div>
+    <h3 style="margin-top:26px">Copia de seguridad</h3>
+    <p class="cs">Guarda un archivo cifrado con todo lo que has editado y tu progreso. Sirve para pasarlo del ordenador al iPad (o para tener una copia). Solo se abre con tu contraseña.</p>
+    <div class="btns"><button class="btn" data-pa="export">⬇ Exportar copia</button></div>
+    <label>Para importar: contraseña de la copia<input type="password" id="pimpw" autocomplete="off"></label>
+    <div class="btns"><button class="btn ghost" data-pa="import">⬆ Importar copia…</button><input type="file" id="pimpf" accept=".mbp,application/json" hidden></div>
+    <h3 style="margin-top:26px">Cambiar contraseña</h3>
+    <label>Contraseña nueva (mínimo 6)<input type="password" id="pnp1" autocomplete="new-password"></label><label>Repítela<input type="password" id="pnp2" autocomplete="new-password"></label>
+    <div class="btns"><button class="btn ghost" data-pa="chpw">Cambiar contraseña</button></div>
+    <h3 style="margin-top:26px">Borrar todo</h3>
+    <div class="btns"><button class="btn ghost" data-pa="wipe">Borrar todo lo de Personal…</button></div><div class="pmsg cs" id="pmmsg"></div></div>`;
+}
+const pmMsg = t => { const e = $("#pmmsg"); if (e) e.textContent = t; };
+main.addEventListener("click", async e => {
+  const b = e.target.closest("[data-pa]"); if (!b || !PV) return;
+  const a = b.dataset.pa;
+  if (a === "lock") return pvLock("Personal bloqueado.");
+  if (a === "man") { PMAN = true; return render(); }
+  if (a === "back") { PMAN = false; return render(); }
+  if (a === "rescan") { PERS = null; return render(); }
+  if (a === "addsrc") { $("#srcKind").value = "personal"; $("#srcMsg").textContent = "🔒 Esta carpeta irá a Personal."; return openSettings("", "src"); }
+  if (a === "edit") { const t = stack[stack.length - 1]; if (t) startEdit(t); return; }
+  if (a === "actor") { PFILTER = b.dataset.n; stack = []; return render(); }
+  if (a === "cancel") { PEDITING = PDRAFT = null; return render(); }
+  if (a === "save") return pedSave();
+  if (a === "pick") return main.querySelector(`input[data-file="${b.dataset.f}"]`).click();
+  if (a === "rmimg") { pedRead(); PDRAFT[b.dataset.f] = ""; return renderPersEdit(); }
+  if (a === "addActor") { pedRead(); PDRAFT.cast.push({ n: "", r: "", p: "" }); $("#e_cast").innerHTML = castRows(); const l = main.querySelectorAll(".crow .cn"); l[l.length - 1].focus(); return; }
+  if (a === "cdel") { pedRead(); PDRAFT.cast.splice(+b.dataset.i, 1); $("#e_cast").innerHTML = castRows(); return; }
+  if (a === "cphoto") return main.querySelector(`input[data-cfile="${b.dataset.i}"]`).click();
+  if (a === "rmsrc") { PV.sources = PV.sources.filter(x => x.id !== b.dataset.id); await idbDelP("src:" + b.dataset.id); await pvSaveNow(); PERS = null; return render(); }
+  if (a === "export") { await pvExport(); return pmMsg("Copia exportada: Personal-respaldo.mbp (cifrada)."); }
+  if (a === "import") { if (!$("#pimpw").value) return pmMsg("Escribe primero la contraseña de la copia."); return $("#pimpf").click(); }
+  if (a === "chpw") {
+    const p1 = $("#pnp1").value; if (p1.length < 6) return pmMsg("Mínimo 6 caracteres."); if (p1 !== $("#pnp2").value) return pmMsg("No coinciden.");
+    pmMsg("Cambiando…"); const salt = b64(crypto.getRandomValues(new Uint8Array(16))); PVKEY = await pvDerive(p1, salt, PVITER); PVSALT = salt; await pvSaveNow(); return pmMsg("✅ Contraseña cambiada.");
+  }
+  if (a === "wipe") {
+    if (!PWIPE) { PWIPE = true; b.textContent = "Pulsa otra vez para borrar definitivamente"; return; }
+    PWIPE = false; for (const s of PV.sources) await idbDelP("src:" + s.id); await idbDelP(PV_KEY); pvLock(); toast("Personal borrado.");
+  }
+});
+main.addEventListener("change", async e => {
+  if (!PV) return;
+  const t = e.target;
+  if (t.dataset.psk) { const s = PV.sources.find(x => x.id === t.dataset.psk); if (s) { s.kind = t.value; await pvSaveNow(); PERS = null; } return; }
+  if (t.id === "pimpf") {
+    const f = t.files[0]; if (!f) return;
+    try { pmMsg("Importando…"); await pvImportText(await f.text(), $("#pimpw").value, true); PERS = null; pmMsg("✅ Copia importada (se combinó con lo que ya tenías). Las carpetas del equipo no viajan: añádelas de nuevo aquí."); }
+    catch(err) { pmMsg("No pude abrir esa copia: contraseña incorrecta o archivo no válido."); }
+    t.value = ""; return;
+  }
+  if (!PDRAFT) return;
+  try {
+    if (t.dataset.file) { pedRead(); PDRAFT[t.dataset.file] = await readImg(t.files[0], t.dataset.file === "backdrop" ? 1400 : 520); renderPersEdit(); return; }
+    if (t.dataset.url) { pedRead(); const u = t.value.trim(); if (u && !/^https?:\/\//i.test(u)) { toast("La dirección debe empezar por http:// o https://"); return; } PDRAFT[t.dataset.url] = u; renderPersEdit(); return; }
+    if (t.dataset.cfile != null) { pedRead(); PDRAFT.cast[+t.dataset.cfile].p = await readImg(t.files[0], 180); $("#e_cast").innerHTML = castRows(); return; }
+  } catch(err) { toast("No pude leer esa imagen."); }
+});
+main.addEventListener("input", e => { if (e.target.id === "pfilter") { PFILTER = e.target.value; persFilter(); } });
 
 render();
 autoOpen();
