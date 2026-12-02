@@ -280,6 +280,13 @@ button.pill{font:inherit;text-align:left;cursor:pointer}
   <div class="btns"><button class="btn" id="keySave">Guardar y probar</button><button class="btn ghost" id="keyDel">Borrar clave</button><button class="btn ghost" id="setClose">Cerrar</button></div>
   <div id="setmsg" class="cs"></div>
   <p class="cs">La clave se guarda solo en este navegador, en tu ordenador. No se escribe en el archivo ni se envía a nadie salvo a TheMovieDB para pedir los datos. Los datos descargados se guardan en el navegador para no repetirlos.</p>
+  <div class="sec" id="cfgSec"><h2 style="font-size:18px">💾 Mi configuración (para no repetirla)</h2>
+  <p class="cs" id="cfgInfo"></p>
+  <p>Guarda tus carpetas de Dropbox, la conexión con Dropbox y la clave de TMDB en un texto <b>cifrado con una frase tuya</b>. Si alguna vez el navegador lo pierde todo, lo restauras de un clic. (Las carpetas del equipo no viajan; Personal tiene su propia copia.)</p>
+  <label>Frase para cifrar o abrir la copia<input type="password" id="cfgPw" autocomplete="off" placeholder="Una frase que recuerdes"></label>
+  <div class="btns"><button class="btn" id="cfgExp">⬇ Guardar configuración</button></div>
+  <label>Para restaurar, pega aquí el texto de la copia<textarea id="cfgTxt" rows="3" spellcheck="false" style="width:100%;background:var(--panel2);border:1px solid #3a3d45;color:var(--text);padding:10px 12px;border-radius:6px;margin:6px 0 12px;font:inherit"></textarea></label>
+  <div class="btns"><button class="btn ghost" id="cfgImp">Restaurar configuración</button></div><div id="cfgMsg" class="cs"></div></div>
   <div class="sec" id="dbxSec"><h2>☁ Leer los .strm desde Dropbox (iPad y otros equipos)</h2>
   <p>Si no puedes elegir una carpeta del equipo (por ejemplo en el <b>iPad</b>), la biblioteca puede leer tu carpeta de Dropbox directamente. Solo lee los nombres y los enlaces; no cambia nada en tu Dropbox. <b>Se hace una vez:</b></p>
   <ol>
@@ -1395,7 +1402,7 @@ function openSettings(msg, where){
   $("#keyIn").value = getKey(); $("#langIn").value = getLang(); $("#setmsg").textContent = msg || "";
   $("#dbxKey").value = lsGet(DK.key); $("#dbxPath").value = "/Emby/P1";
   $("#dbxMsg").textContent = lsGet(DK.ref) ? "✅ Dropbox está conectado en este navegador." : "";
-  renderSrcList(); $("#dbxBrowser").style.display = "none";
+  renderSrcList(); $("#dbxBrowser").style.display = "none"; cfgInfo();
   $("#settings").classList.add("on"); dbxPrepare();
   const t = where === "src" ? $("#srcSec") : where ? $("#dbxSec") : null;
   if (t) setTimeout(() => t.scrollIntoView({ behavior: "smooth" }), 50); else $("#settings .box").scrollTop = 0;
@@ -1485,7 +1492,7 @@ $("#settings").addEventListener("click", e => { if (e.target.id === "settings") 
 function toast(m){ const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 3500); }
 
 /* ---------- Versión y actualización ---------- */
-const APP_VERSION = "2026-12-02 k";
+const APP_VERSION = "2026-12-02 l";
 async function checkUpdate(msgEl){
   const say = t => { if (msgEl) msgEl.textContent = t; };
   try {
@@ -1927,6 +1934,36 @@ async function pvSync(opt = {}){
   } catch(e) { PSYNC = "No se pudo sincronizar: " + String(e.message || e).slice(0, 80); psyncShow(); }
   finally { PSYNCING = false; }
 }
+/* ---- configuración general (carpetas, Dropbox, TMDB) cifrada con una frase ---- */
+async function cfgExport(){
+  const pw = $("#cfgPw").value, m = $("#cfgMsg"); if (pw.length < 4) { m.textContent = "Escribe una frase de al menos 4 caracteres."; return; }
+  const data = { v: 1, tmdb: getKey(), lang: getLang(), dbxKey: lsGet(DK.key), dbxRef: lsGet(DK.ref), sources: getSources().filter(x => x.type === "dropbox") };
+  const salt = b64(crypto.getRandomValues(new Uint8Array(16))), key = await pvDerive(pw, salt, 250000);
+  const txt = JSON.stringify({ mbc: 1, salt, iter: 250000, ...(await pvSeal(key, data)) });
+  $("#cfgTxt").value = txt;
+  try { await navigator.clipboard.writeText(txt); } catch(e) {}
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([txt], { type: "application/json" })); a.download = "MiBiblioteca-configuracion.json"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  m.textContent = "✅ Guardada: se descargó MiBiblioteca-configuracion.json y el texto está copiado y en el cuadro de abajo. Guárdalo en un sitio tuyo (Dropbox, Notas…). Solo se abre con tu frase.";
+}
+async function cfgImport(){
+  const pw = $("#cfgPw").value, m = $("#cfgMsg"), t = $("#cfgTxt").value.trim();
+  if (!pw) { m.textContent = "Escribe la frase de la copia."; return; } if (!t) { m.textContent = "Pega primero el texto de la copia."; return; }
+  let rec; try { rec = JSON.parse(t); if (!rec.mbc || !rec.salt) throw 0; } catch(e) { m.textContent = "Ese texto no es una copia de configuración."; return; }
+  let d; try { d = await pvOpen(await pvDerive(pw, rec.salt, rec.iter || 250000), rec); } catch(e) { m.textContent = "Frase incorrecta."; return; }
+  if (d.tmdb) { lsSet(KKEY, d.tmdb); lsSet(LKEY, d.lang || "es-ES"); }
+  if (d.dbxKey) lsSet(DK.key, d.dbxKey); if (d.dbxRef) lsSet(DK.ref, d.dbxRef);
+  const have = getSources(), add = (d.sources || []).filter(x => !have.some(h => h.type === "dropbox" && normFolder(h.path).toLowerCase() === normFolder(x.path).toLowerCase())).map(x => ({ ...x, id: newId(), label: uniqueLabelIn(have, x.label) }));
+  saveSources([...have, ...add]);
+  m.textContent = "✅ Restaurada. Recargando…"; setTimeout(() => location.reload(), 900);
+}
+$("#cfgExp").onclick = cfgExport; $("#cfgImp").onclick = cfgImport;
+async function cfgInfo(){
+  let per = "", st = "";
+  try { per = navigator.storage && navigator.storage.persisted ? (await navigator.storage.persisted()) : null; } catch(e) {}
+  const where = location.protocol === "file:" ? "⚠ Estás abriendo la biblioteca como archivo del disco. Cada copia o carpeta distinta guarda sus datos aparte y se pierden al cambiar. Usa siempre la dirección de GitHub Pages." : "Dirección en uso: " + location.origin + location.pathname.replace(/[^/]*$/, "") + " — usa siempre ESTA misma dirección en este dispositivo.";
+  st = per === true ? " Almacenamiento protegido: sí." : per === false ? " Almacenamiento protegido: no (el navegador podría borrarlo si no usas la página en semanas; en el iPad usa el icono de pantalla de inicio)." : "";
+  $("#cfgInfo").textContent = where + st;
+}
 /* ---- carpetas y copia ---- */
 function renderPersManage(){
   const srcs = PV.sources;
@@ -2092,6 +2129,7 @@ function actorSave(){
   PAED = ADRAFT = null; render(); toast(target ? "Actores fusionados en «" + name + "»." : "Guardado.");
 }
 
+try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch(e) {}
 render();
 autoOpen();
 </script>
