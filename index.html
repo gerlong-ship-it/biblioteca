@@ -1481,7 +1481,7 @@ $("#settings").addEventListener("click", e => { if (e.target.id === "settings") 
 function toast(m){ const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 3500); }
 
 /* ---------- Versión y actualización ---------- */
-const APP_VERSION = "2026-12-02 d";
+const APP_VERSION = "2026-12-02 e";
 async function checkUpdate(msgEl){
   const say = t => { if (msgEl) msgEl.textContent = t; };
   try {
@@ -1560,7 +1560,7 @@ async function pvForm(box, done){
   const imp = `<details><summary class="cs" style="cursor:pointer">Ya tengo un archivo de copia de seguridad (importar)</summary>
     ${exists ? '<p class="cs">Ojo: importar <b>reemplaza</b> lo que hay guardado ahora en este dispositivo por el contenido de la copia.</p>' : ""}
     <label>Contraseña de esa copia<input type="password" class="ipw" autocomplete="off"></label>
-    <div class="btns"><button class="btn ghost ifile">Elegir archivo y restaurar…</button><input type="file" class="ifin" accept=".mbp,application/json" hidden></div></details>`;
+    <div class="btns"><button class="btn ghost ifile">Elegir archivo y restaurar…</button><input type="file" class="ifin" hidden></div></details>`;
   box.innerHTML = exists ? `<div class="pf"><h2>🔒 Personal</h2><p class="cs">Zona protegida. Escribe tu contraseña para entrar.</p>
     <label>Contraseña<input type="password" class="pw1" autocomplete="current-password"></label>
     <div class="btns"><button class="btn go">Entrar</button></div><div class="pmsg cs"></div>
@@ -1604,7 +1604,7 @@ async function pvForm(box, done){
     $$(".ifin").onchange = async e => {
       const f = e.target.files[0]; if (!f) return;
       try { msg.textContent = "Restaurando…"; await pvImportText(await f.text(), $$(".ipw").value, false); pvTouch(); done(true); }
-      catch(err) { msg.textContent = "No pude abrir esa copia: contraseña incorrecta o archivo no válido."; }
+      catch(err) { msg.textContent = err.message === "formato" ? "Ese archivo no es una copia de Personal." : "Contraseña de la copia incorrecta."; }
     };
   }
   const vd = document.createElement("p"); vd.className = "cs"; vd.style.cssText = "margin-top:18px;font-size:12px";
@@ -1629,11 +1629,11 @@ function pvGate(){
 async function pvExport(){
   const sealed = await pvSeal(PVKEY, PV);
   const blob = new Blob([JSON.stringify({ mbp: 1, salt: PVSALT, iter: PVITER, ...sealed })], { type: "application/json" });
-  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "Personal-respaldo.mbp"; a.click();
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "Personal-respaldo.json"; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
 async function pvImportText(txt, pw, merge){
-  const rec = JSON.parse(txt); if (!rec.salt || !rec.iv || !rec.data) throw new Error("formato");
+  let rec; try { rec = JSON.parse(txt); } catch(e) { throw new Error("formato"); } if (!rec || !rec.salt || !rec.iv || !rec.data) throw new Error("formato");
   const key = await pvDerive(pw, rec.salt, rec.iter || 250000);
   const obj = pvNorm(await pvOpen(key, rec));
   if (!merge) { PVKEY = key; PVSALT = rec.salt; PVITER = rec.iter || 250000; obj.sources = obj.sources.filter(x => x.type === "dropbox"); PV = obj; }
@@ -1834,7 +1834,7 @@ function renderPersManage(){
     <p class="cs">Guarda un archivo cifrado con todo lo que has editado y tu progreso. Sirve para pasarlo del ordenador al iPad (o para tener una copia). Solo se abre con tu contraseña.</p>
     <div class="btns"><button class="btn" data-pa="export">⬇ Exportar copia</button></div>
     <label>Para importar: contraseña de la copia<input type="password" id="pimpw" autocomplete="off"></label>
-    <div class="btns"><button class="btn ghost" data-pa="import">⬆ Importar copia…</button><input type="file" id="pimpf" accept=".mbp,application/json" hidden></div>
+    <div class="btns"><button class="btn ghost" data-pa="import">⬆ Importar copia…</button><input type="file" id="pimpf" hidden></div>
     <h3 style="margin-top:26px">Cambiar contraseña</h3>
     <label>Contraseña nueva (mínimo 6)<input type="password" id="pnp1" autocomplete="new-password"></label><label>Repítela<input type="password" id="pnp2" autocomplete="new-password"></label>
     <div class="btns"><button class="btn ghost" data-pa="chpw">Cambiar contraseña</button></div>
@@ -1867,7 +1867,7 @@ main.addEventListener("click", async e => {
   if (a === "cdel") { pedRead(); PDRAFT.cast.splice(+b.dataset.i, 1); $("#e_cast").innerHTML = castRows(); return; }
   if (a === "cphoto") return main.querySelector(`input[data-cfile="${b.dataset.i}"]`).click();
   if (a === "rmsrc") { PV.sources = PV.sources.filter(x => x.id !== b.dataset.id); await idbDelP("src:" + b.dataset.id); await pvSaveNow(); PERS = null; return render(); }
-  if (a === "export") { await pvExport(); return pmMsg("Copia exportada: Personal-respaldo.mbp (cifrada)."); }
+  if (a === "export") { await pvExport(); return pmMsg("Copia exportada: Personal-respaldo.json (cifrada)."); }
   if (a === "import") { if (!$("#pimpw").value) return pmMsg("Escribe primero la contraseña de la copia."); return $("#pimpf").click(); }
   if (a === "chpw") {
     const p1 = $("#pnp1").value; if (p1.length < 6) return pmMsg("Mínimo 6 caracteres."); if (p1 !== $("#pnp2").value) return pmMsg("No coinciden.");
@@ -1885,7 +1885,7 @@ main.addEventListener("change", async e => {
   if (t.id === "pimpf") {
     const f = t.files[0]; if (!f) return;
     try { pmMsg("Importando…"); await pvImportText(await f.text(), $("#pimpw").value, true); PERS = null; pmMsg("✅ Copia importada (se combinó con lo que ya tenías). Las carpetas del equipo no viajan: añádelas de nuevo aquí."); }
-    catch(err) { pmMsg("No pude abrir esa copia: contraseña incorrecta o archivo no válido."); }
+    catch(err) { pmMsg(err.message === "formato" ? "Ese archivo no es una copia de Personal." : "Contraseña de la copia incorrecta."); }
     t.value = ""; return;
   }
   if (t.dataset.afile != null && ADRAFT) { try { actorRead(); ADRAFT.photo = await readImg(t.files[0], 360); render(); } catch(err) { toast("No pude leer esa imagen."); } return; }
