@@ -1485,7 +1485,7 @@ $("#settings").addEventListener("click", e => { if (e.target.id === "settings") 
 function toast(m){ const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 3500); }
 
 /* ---------- Versión y actualización ---------- */
-const APP_VERSION = "2026-12-02 i";
+const APP_VERSION = "2026-12-02 j";
 async function checkUpdate(msgEl){
   const say = t => { if (msgEl) msgEl.textContent = t; };
   try {
@@ -1507,7 +1507,7 @@ $("#verBtn").onclick = e => { e.preventDefault(); checkUpdate($("#verMsg")); };
    CIFRADOS (AES-GCM, clave derivada de tu contraseña con PBKDF2) en este navegador.
    Personal nunca consulta TheMovieDB y nunca entra en Inicio, buscador ni «seguir viendo». */
 const PV_KEY = "pvault", PREF = "§P";
-let PV = null, PVKEY = null, PVSALT = "", PVITER = 250000, PERS = null, PBUSY = false, PMAN = false, PFILTER = "", PDRAFT = null, PEDITING = null, pvSaveT = 0, pvIdleT = 0, pvHideT = 0, PWIPE = false, PLIST = false, PAED = null, ADRAFT = null;
+let PV = null, PVKEY = null, PVSALT = "", PVITER = 250000, PERS = null, PBUSY = false, PMAN = false, PFILTER = "", PDRAFT = null, PEDITING = null, pvSaveT = 0, pvIdleT = 0, pvHideT = 0, PWIPE = false, PLIST = false, PAED = null, ADRAFT = null, PVPW = "";
 const TE = new TextEncoder(), TD = new TextDecoder();
 const b64 = buf => { let s = ""; const a = new Uint8Array(buf); for (let i = 0; i < a.length; i += 8192) s += String.fromCharCode.apply(null, a.subarray(i, i + 8192)); return btoa(s); };
 const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
@@ -1531,19 +1531,19 @@ function pvSave(){ clearTimeout(pvSaveT); pvSaveT = setTimeout(pvSaveNow, 1500);
 const pvNorm = o => { o = o || {}; o.sources = o.sources || []; o.items = o.items || {}; o.prog = o.prog || {}; o.actors = o.actors || {}; return o; };
 async function pvCreate(pw){
   const salt = b64(crypto.getRandomValues(new Uint8Array(16)));
-  PVSALT = salt; PVITER = 250000; PVKEY = await pvDerive(pw, salt, PVITER); PV = pvNorm({}); await pvSaveNow();
+  PVSALT = salt; PVITER = 250000; PVKEY = await pvDerive(pw, salt, PVITER); PV = pvNorm({}); PVPW = pw; PSYNCED = false; await pvSaveNow();
 }
 async function pvUnlock(pw){
   const rec = await idbGet(PV_KEY); if (!rec) throw new Error("novault");
   const key = await pvDerive(pw, rec.salt, rec.iter);
   const obj = await pvOpen(key, rec);            // si la contraseña es mala, esto falla
-  PVKEY = key; PVSALT = rec.salt; PVITER = rec.iter; PV = pvNorm(obj);
+  PVKEY = key; PVSALT = rec.salt; PVITER = rec.iter; PV = pvNorm(obj); PVPW = pw; PSYNCED = false;
 }
 /* ---- bloqueo ---- */
 function pvLock(why){
   if (!PV) return;
   if (pvSaveT) pvSaveNow();
-  PV = PVKEY = PERS = null; PMAN = false; PEDITING = PDRAFT = null; PFILTER = ""; PWIPE = false; PLIST = false; PAED = ADRAFT = null;
+  PV = PVKEY = PERS = null; PVPW = ""; PSYNC = ""; PSYNCED = false; PMAN = false; PEDITING = PDRAFT = null; PFILTER = ""; PWIPE = false; PLIST = false; PAED = ADRAFT = null;
   clearTimeout(pvIdleT); clearTimeout(pvHideT);
   if (VCUR && VCUR.entry && VCUR.entry.path.startsWith(PREF)) {
     VCUR = null; clearTimeout(audioT); video.pause(); video.removeAttribute("src"); video.load();
@@ -1647,7 +1647,7 @@ async function pvImportText(txt, pw, merge){
   let rec; try { rec = JSON.parse(txt); } catch(e) { throw new Error("formato"); } if (!rec || !rec.salt || !rec.iv || !rec.data) throw new Error("formato");
   const key = await pvDerive(pw, rec.salt, rec.iter || 250000);
   const obj = pvNorm(await pvOpen(key, rec));
-  if (!merge) { PVKEY = key; PVSALT = rec.salt; PVITER = rec.iter || 250000; const lost = obj.sources.filter(x => x.type !== "dropbox").length; obj.sources = obj.sources.filter(x => x.type === "dropbox"); PV = obj; if (lost) setTimeout(() => toast("La copia traía " + lost + " carpeta" + (lost > 1 ? "s" : "") + " del equipo: no viajan. Añade la carpeta de Personal desde Dropbox."), 600); }
+  if (!merge) { PVPW = pw; PSYNCED = false; PVKEY = key; PVSALT = rec.salt; PVITER = rec.iter || 250000; const lost = obj.sources.filter(x => x.type !== "dropbox").length; obj.sources = obj.sources.filter(x => x.type === "dropbox"); PV = obj; if (lost) setTimeout(() => toast("La copia traía " + lost + " carpeta" + (lost > 1 ? "s" : "") + " del equipo: no viajan. Añade la carpeta de Personal desde Dropbox."), 600); }
   else {
     Object.assign(PV.items, obj.items); Object.assign(PV.prog, obj.prog); Object.assign(PV.actors, obj.actors);
     for (const s of obj.sources) if (s.type === "dropbox" && !PV.sources.some(x => x.type === "dropbox" && normFolder(x.path).toLowerCase() === normFolder(s.path).toLowerCase())) PV.sources.push({ ...s, id: newId() });
@@ -1697,6 +1697,7 @@ async function pvScan(manual){
   PERS = { movies, series, issues };
   stack = stack.map(x => x.pers ? findById(x.id) : x).filter(Boolean);
   if (view === "personal" && !PEDITING && !query && !vp.classList.contains("on")) render();
+  if (!PSYNCED) { PSYNCED = true; pvSync({}); }
 }
 const pIssue = i => { const e = i.e || {}, n = "«" + (i.s.name || "carpeta") + "»"; return e.code === "perm" ? "falta permiso para leer " + n : e.code === "nohandle" ? n + ": hay que volver a elegir la carpeta (quítala y añádela otra vez)" : e.code === "invalid_grant" || e.message === "nodbx" ? "la conexión con Dropbox caducó" : n + ": " + String(e.message || e.name || "error").slice(0, 80); };
 /* ---- pantalla principal de Personal ---- */
@@ -1726,7 +1727,8 @@ function renderPersonal(){
     if (!PV.sources.length) PERS = { movies: [], series: [], issues: [] };
     else { main.innerHTML = '<div id="loading">Leyendo Personal…</div>'; if (!PBUSY) pvScan(true); return; }
   }
-  let h = `<div class="phead"><h2 style="margin:0">🔒 Personal</h2><span class="grow"></span><button class="btn ghost" data-pa="alist">👥 Actores</button><button class="btn ghost" data-pa="man">⚙ Carpetas y copia</button><button class="btn ghost" data-pa="lock">🔒 Bloquear ahora</button></div>`;
+  let h = `<div class="phead"><h2 style="margin:0">🔒 Personal</h2><span class="grow"></span><button class="btn ghost" data-pa="sync">🔄 Sincronizar</button><button class="btn ghost" data-pa="alist">👥 Actores</button><button class="btn ghost" data-pa="man">⚙ Carpetas y copia</button><button class="btn ghost" data-pa="lock">🔒 Bloquear ahora</button></div>`;
+  h += `<p class="cs" id="psyncline" style="margin:8px 0 0">${esc(PSYNC)}</p>`;
   if (PERS.issues.length) h += `<div class="hint" style="margin-top:14px"><span>No pude leer: <b>${PERS.issues.map(i => esc(pIssue(i))).join("; ")}</b>.</span><button class="btn" data-pa="rescan">Reintentar</button></div>`;
   if (!PV.sources.length) { const n = Object.keys(PV.items).length; h += `<div class="empty" style="margin-top:30px"><p>${n ? `Tienes <b>${n} ficha${n === 1 ? "" : "s"} guardada${n === 1 ? "" : "s"}</b> (carátulas, reparto, notas), pero falta la carpeta de Personal en este dispositivo. Las carpetas del equipo no viajan en la copia: añade la carpeta equivalente desde Dropbox y las fichas reaparecerán solas.` : "Todavía no has enlazado ninguna carpeta a Personal."}</p><div class="btns"><button class="btn" data-pa="addsrc">☁ Añadir carpeta de Personal desde Dropbox</button></div></div>`; }
   else if (!PERS.movies.length && !PERS.series.length) h += `<p class="cs" style="margin-top:20px">No encontré vídeos ni .strm en tus carpetas de Personal.</p>`;
@@ -1833,9 +1835,88 @@ function pedRead(){
 }
 function pedSave(){
   pedRead(); const d = PDRAFT, it = PEDITING;
-  const out = { title: d.title.trim() || it.title, year: d.year.trim(), rating: Math.min(10, Math.max(0, parseFloat(d.rating) || 0)), runtime: parseInt(d.runtime) || 0, tagline: d.tagline.trim(), genres: d.genres.split(",").map(x => x.trim()).filter(Boolean), overview: d.overview.trim(), poster: imgOk(d.poster) ? d.poster : "", backdrop: imgOk(d.backdrop) ? d.backdrop : "", cast: d.cast.filter(c => c.n.trim()).map(c => ({ n: c.n.trim(), r: c.r.trim(), p: imgOk(c.p) ? c.p : "" })) };
-  PV.items[it.pkey] = out; it.ed = out; pvSaveNow();
+  const out = { title: d.title.trim() || it.title, year: d.year.trim(), rating: Math.min(10, Math.max(0, parseFloat(d.rating) || 0)), runtime: parseInt(d.runtime) || 0, tagline: d.tagline.trim(), genres: d.genres.split(",").map(x => x.trim()).filter(Boolean), _t: Date.now(), overview: d.overview.trim(), poster: imgOk(d.poster) ? d.poster : "", backdrop: imgOk(d.backdrop) ? d.backdrop : "", cast: d.cast.filter(c => c.n.trim()).map(c => ({ n: c.n.trim(), r: c.r.trim(), p: imgOk(c.p) ? c.p : "" })) };
+  PV.items[it.pkey] = out; it.ed = out; pvSaveNow(); pvSync({ gesture: true });
   PEDITING = PDRAFT = null; render(); toast("Guardado.");
+}
+/* ---- Sincronización PC <-> iPad: un archivo cifrado dentro de la propia carpeta de Personal ---- */
+const SYNCFILE = "_personal-datos.json";
+let PSYNC = "", PSYNCING = false, PSYNCED = false; const PNOWRITE = {};
+const stab = o => JSON.stringify(o, (k, v) => v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)) : v);
+const pvPayload = () => ({ v: 1, at: Date.now(), items: PV.items, actors: PV.actors, prog: PV.prog });
+const pvCmp = x => stab({ items: x.items || {}, actors: x.actors || {}, prog: x.prog || {} });
+async function syncSeal(obj){ const salt = b64(crypto.getRandomValues(new Uint8Array(16))), key = await pvDerive(PVPW, salt, 250000); return JSON.stringify({ mbs: 1, salt, iter: 250000, ...(await pvSeal(key, obj)) }); }
+async function syncOpen(txt){
+  let rec; try { rec = JSON.parse(txt); } catch(e) { throw Object.assign(new Error("formato"), { code: "fmt" }); }
+  if (!rec || !rec.mbs || !rec.salt) throw Object.assign(new Error("formato"), { code: "fmt" });
+  return pvOpen(await pvDerive(PVPW, rec.salt, rec.iter || 250000), rec);
+}
+function pvMerge(R){
+  let ch = 0;
+  for (const [k, v] of Object.entries(R.items || {})) { const l = PV.items[k]; if (!l || (v._t || 0) > (l._t || 0)) { PV.items[k] = v; ch++; } }
+  for (const [k, v] of Object.entries(R.actors || {})) { const l = PV.actors[k]; if (!l || (v._t || 0) > (l._t || 0)) { PV.actors[k] = v; ch++; } }
+  for (const [k, v] of Object.entries(R.prog || {})) { const l = PV.prog[k]; if (!l || (v.at || 0) > (l.at || 0)) { PV.prog[k] = v; ch++; } }
+  return ch;
+}
+async function dbxGetText(path){
+  const t = await dbxAccess();
+  const r = await fetch("https://content.dropboxapi.com/2/files/download", { method: "POST", headers: { Authorization: "Bearer " + t, "Dropbox-API-Arg": JSON.stringify({ path }) } });
+  if (r.status === 409) return null;
+  if (!r.ok) throw new Error("http" + r.status);
+  return r.text();
+}
+async function dbxUploadText(path, text){
+  const t = await dbxAccess();
+  const r = await fetch("https://content.dropboxapi.com/2/files/upload", { method: "POST", headers: { Authorization: "Bearer " + t, "Dropbox-API-Arg": JSON.stringify({ path, mode: "overwrite", mute: true }), "Content-Type": "application/octet-stream" }, body: text });
+  if (!r.ok) { const tx = await r.text(); throw Object.assign(new Error(tx.slice(0, 200)), { status: r.status }); }
+}
+async function syncRead(s){
+  if (s.type === "dropbox") return dbxGetText(normFolder(s.path) + "/" + SYNCFILE);
+  const h = await idbGet("src:" + s.id); if (!h) throw new Error("nohandle");
+  if ((await h.queryPermission({ mode: "read" })) !== "granted") throw new Error("noperm");
+  try { return await (await (await h.getFileHandle(SYNCFILE)).getFile()).text(); } catch(e) { if (e.name === "NotFoundError") return null; throw e; }
+}
+async function syncWrite(s, text, gesture){
+  if (s.type === "dropbox") {
+    if (PNOWRITE[s.id]) return false;
+    try { await dbxUploadText(normFolder(s.path) + "/" + SYNCFILE, text); return true; }
+    catch(e) { if (e.status === 401 || e.status === 403 || /missing_scope|insufficient/.test(e.message)) { PNOWRITE[s.id] = 1; return false; } throw e; }
+  }
+  const h = await idbGet("src:" + s.id); if (!h) return false;
+  let p = await h.queryPermission({ mode: "readwrite" });
+  if (p !== "granted" && gesture) p = await h.requestPermission({ mode: "readwrite" });
+  if (p !== "granted") { PNOWRITE[s.id] = 2; return false; }
+  const w = await (await h.getFileHandle(SYNCFILE, { create: true })).createWritable(); await w.write(text); await w.close(); return true;
+}
+function psyncShow(){ const e = $("#psyncline"); if (e) e.textContent = PSYNC; }
+async function pvSync(opt = {}){
+  if (!PV || PSYNCING || !PV.sources.length) return;
+  PSYNCING = true; const P = PV; let got = 0, wrote = 0, readOk = 0; const notes = [];
+  PSYNC = "Sincronizando…"; psyncShow();
+  try {
+    for (const s of P.sources) {
+      let txt; try { txt = await syncRead(s); } catch(e) { notes.push("no pude leer la carpeta «" + (s.name || "Personal") + "»"); continue; }
+      let R = null;
+      if (txt) {
+        try { R = await syncOpen(txt); }
+        catch(e) { notes.push(e.code === "fmt" ? "el archivo de sincronización no es válido" : "el archivo de sincronización usa otra contraseña (no lo toco)"); continue; }
+      }
+      readOk++;
+      if (R) got += pvMerge(R);
+      if (PV !== P) return;
+      if (!R || pvCmp(R) !== pvCmp(P)) {
+        try { if (await syncWrite(s, await syncSeal(pvPayload()), opt.gesture)) wrote++; }
+        catch(e) { notes.push("no pude guardar en «" + (s.name || "Personal") + "»: " + String(e.message || e).slice(0, 60)); }
+      }
+    }
+    if (PV !== P) return;
+    if (got) { await pvSaveNow(); if (PERS) [...PERS.movies, ...PERS.series].forEach(it => { it.ed = PV.items[it.pkey] || null; }); }
+    const hh = new Date().toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
+    const ro = Object.values(PNOWRITE).length && !wrote;
+    PSYNC = (readOk ? "Sincronizado a las " + hh : "No se pudo sincronizar") + (got ? " · " + got + " cambio" + (got > 1 ? "s" : "") + " traído" + (got > 1 ? "s" : "") : (readOk ? " · sin cambios nuevos" : "")) + (wrote ? " · guardado para tus otros dispositivos" : "") + (ro && opt.gesture ? " · aquí solo se lee (los cambios hechos en este dispositivo no se envían)" : "") + (notes.length ? " · " + notes.join("; ") : "");
+    if (got && view === "personal" && !PEDITING && !PAED && !query && !vp.classList.contains("on")) render(); else psyncShow();
+  } catch(e) { PSYNC = "No se pudo sincronizar: " + String(e.message || e).slice(0, 80); psyncShow(); }
+  finally { PSYNCING = false; }
 }
 /* ---- carpetas y copia ---- */
 function renderPersManage(){
@@ -1847,7 +1928,11 @@ function renderPersManage(){
       <select data-psk="${x.id}"><option value="auto" ${x.kind === "auto" ? "selected" : ""}>Detectar solo</option><option value="movies" ${x.kind === "movies" ? "selected" : ""}>Películas</option><option value="series" ${x.kind === "series" ? "selected" : ""}>Series</option></select>
       <button class="btn ghost" data-pa="rmsrc" data-id="${x.id}">Quitar</button></div>`).join("") : '<p class="cs">Ninguna todavía.</p>'}
     <div class="btns"><button class="btn" data-pa="addsrc">+ Añadir carpeta a Personal</button></div>
-    <h3 style="margin-top:26px">Copia de seguridad</h3>
+    <h3 style="margin-top:26px">Sincronizar PC ↔ iPad</h3>
+    <p class="cs">Personal guarda tus ediciones, cifradas con tu contraseña, en un archivo dentro de tu propia carpeta de Personal (<code>_personal-datos.json</code>). Como esa carpeta está en tu Dropbox, el otro dispositivo lo lee solo: al abrir Personal o con «🔄 Sincronizar». Gana siempre la edición más reciente de cada ficha. El archivo no sale como película y las dos contraseñas deben ser la misma.</p>
+    <p class="cs"><b>PC:</b> la primera vez que guardes una ficha, el navegador te pedirá permiso para escribir en esa carpeta: acepta. <b>iPad:</b> por defecto solo lee. Para que sus cambios también viajen, en dropbox.com/developers/apps → tu app → Permissions marca <code>files.content.write</code> → Submit; después, en ⚙ Ajustes, «Desconectar Dropbox» y vuelve a conectarlo.</p>
+    <div class="btns"><button class="btn" data-pa="sync">🔄 Sincronizar ahora</button></div><p class="cs" id="psyncline">${esc(PSYNC)}</p>
+    <h3 style="margin-top:26px">Copia de seguridad (plan B)</h3>
     <p class="cs">Guarda un archivo cifrado con todo lo que has editado y tu progreso. Sirve para pasarlo del ordenador al iPad (o para tener una copia). Solo se abre con tu contraseña.</p>
     <div class="btns"><button class="btn" data-pa="export">⬇ Exportar copia</button><button class="btn ghost" data-pa="copytxt">📋 Copiar copia como texto</button></div><textarea id="pexptxt" rows="3" readonly style="display:none" spellcheck="false"></textarea>
     <label>Para importar: contraseña de la copia<input type="password" id="pimpw" autocomplete="off"></label>
@@ -1870,6 +1955,7 @@ main.addEventListener("click", async e => {
   if (a === "addsrc") { $("#srcKind").value = "personal"; $("#srcMsg").textContent = "🔒 Esta carpeta irá a Personal."; openSettings("", "src"); setTimeout(() => { if (lsGet(DK.ref)) $("#srcBrowse").click(); }, 150); return; }
   if (a === "edit") { const t = stack[stack.length - 1]; if (t) startEdit(t); return; }
   if (a === "actorOpen") { stack.push({ kind: "pactor", pers: 1, id: "PA:" + b.dataset.k, key: b.dataset.k }); return render(); }
+  if (a === "sync") { await pvSync({ gesture: true }); return; }
   if (a === "alist") { PLIST = true; return render(); }
   if (a === "alistback") { PLIST = false; return render(); }
   if (a === "aedit") { const t = stack[stack.length - 1], a0 = actorIdx().get(t.key); PAED = { key: t.key }; ADRAFT = { name: a0 ? a0.name : t.key, photo: a0 ? a0.photo : "", bio: a0 ? a0.bio || "" : "" }; return render(); }
@@ -1899,7 +1985,7 @@ main.addEventListener("click", async e => {
   if (a === "export") { await pvExport(); return pmMsg("Copia exportada: Personal-respaldo.json (cifrada)."); }
   if (a === "chpw") {
     const p1 = $("#pnp1").value; if (p1.length < 6) return pmMsg("Mínimo 6 caracteres."); if (p1 !== $("#pnp2").value) return pmMsg("No coinciden.");
-    pmMsg("Cambiando…"); const salt = b64(crypto.getRandomValues(new Uint8Array(16))); PVKEY = await pvDerive(p1, salt, PVITER); PVSALT = salt; await pvSaveNow(); return pmMsg("✅ Contraseña cambiada.");
+    pmMsg("Cambiando…"); const salt = b64(crypto.getRandomValues(new Uint8Array(16))); PVKEY = await pvDerive(p1, salt, PVITER); PVSALT = salt; PVPW = p1; await pvSaveNow(); return pmMsg("✅ Contraseña cambiada.");
   }
   if (a === "wipe") {
     if (!PWIPE) { PWIPE = true; b.textContent = "Pulsa otra vez para borrar definitivamente"; return; }
@@ -1979,14 +2065,14 @@ function actorSave(){
   actorRead(); const d = ADRAFT, oldKey = PAED.key;
   const name = d.name.trim() || oldKey, nk = akey(name);
   const idx = actorIdx(), target = nk !== oldKey ? idx.get(nk) : null, ex = PV.actors[nk] || {};
-  const rec = { name, photo: imgOk(d.photo) ? d.photo : "", bio: d.bio.trim() };
+  const rec = { name, photo: imgOk(d.photo) ? d.photo : "", bio: d.bio.trim(), _t: Date.now() };
   if (target) { rec.photo = rec.photo || ex.photo || target.photo || ""; rec.bio = rec.bio || ex.bio || ""; }
   for (const it of Object.values(PV.items)) if (it.cast) {
     let hit = false; for (const c of it.cast) if (akey(c.n) === oldKey) { c.n = name; hit = true; }
-    if (hit) { const seen = new Map(); it.cast = it.cast.filter(c => { const k = akey(c.n), p = seen.get(k); if (p) { if (!p.p && c.p) p.p = c.p; if (!p.r && c.r) p.r = c.r; return false; } seen.set(k, c); return true; }); }
+    if (hit) { it._t = Date.now(); const seen = new Map(); it.cast = it.cast.filter(c => { const k = akey(c.n), p = seen.get(k); if (p) { if (!p.p && c.p) p.p = c.p; if (!p.r && c.r) p.r = c.r; return false; } seen.set(k, c); return true; }); }
   }
   if (nk !== oldKey) delete PV.actors[oldKey];
-  PV.actors[nk] = rec; pvSaveNow();
+  PV.actors[nk] = rec; pvSaveNow(); pvSync({ gesture: true });
   stack[stack.length - 1] = { kind: "pactor", pers: 1, id: "PA:" + nk, key: nk };
   PAED = ADRAFT = null; render(); toast(target ? "Actores fusionados en «" + name + "»." : "Guardado.");
 }
