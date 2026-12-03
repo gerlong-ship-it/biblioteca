@@ -1696,7 +1696,7 @@ $("#settings").addEventListener("click", e => { if (e.target.id === "settings") 
 function toast(m){ const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 3500); }
 
 /* ---------- Versión y actualización ---------- */
-const APP_VERSION = "2026-12-03 y";
+const APP_VERSION = "2026-12-03 z";
 async function checkUpdate(msgEl){
   const say = t => { if (msgEl) msgEl.textContent = t; };
   try {
@@ -2024,7 +2024,9 @@ function bgGallery(list, ctx){
   return `<div class="imgf"><div style="margin-top:14px;color:#ccd0d8">Imágenes de fondo (pasan solas como un carrusel) · <b>${list.length} de ${BGMAX}</b></div>
     <div class="bgl">${list.map((u, i) => `<div class="bgt"><img alt="" src="${esc(u)}"><div class="bgb"><button class="btn ghost" data-pa="bgl" data-c="${ctx}" data-i="${i}" ${i ? "" : "disabled"}>◀</button><button class="btn ghost" data-pa="bgr" data-c="${ctx}" data-i="${i}" ${i < list.length - 1 ? "" : "disabled"}>▶</button><button class="btn ghost" data-pa="bgx" data-c="${ctx}" data-i="${i}">✕</button></div></div>`).join("")}</div>
     ${list.length < BGMAX ? `<div style="margin:8px 0"><input type="file" accept="image/*" multiple class="nfile" data-bgfiles="${ctx}"></div>
-    <div class="bgurl"><input type="text" placeholder="…o pega la dirección de una imagen (https://…)" data-bgurl="${ctx}" autocomplete="off" autocapitalize="off"><button class="btn ghost" data-pa="bgurl" data-c="${ctx}">Añadir</button></div>`
+    <div class="bgurl"><input type="text" placeholder="…o pega la dirección de una imagen (https://…)" data-bgurl="${ctx}" autocomplete="off" autocapitalize="off"><button class="btn ghost" data-pa="bgurl" data-c="${ctx}">Añadir</button></div>
+    <textarea data-bgmulti="${ctx}" rows="4" placeholder="…o pega VARIOS enlaces de imagen, uno por línea (por ejemplo los de OpenDrive: https://od.lk/s/XXXX/nombre.jpg)" autocomplete="off" autocapitalize="off" style="width:100%;margin-top:8px"></textarea>
+    <button class="btn ghost" data-pa="bgmulti" data-c="${ctx}" style="margin-top:6px">Añadir enlaces</button>`
       : `<p class="cs">Has llegado al límite de ${BGMAX}. Borra alguna para añadir otra.</p>`}
     <p class="cs">Cada imagen se reduce sola (1280 px) para que ocupe poco. Con 10 fondos una ficha puede pesar unos 2 MB.</p></div>`;
 }
@@ -2256,13 +2258,21 @@ const pmMsg = t => { const e = $("#pmmsg"); if (e) e.textContent = t; };
 main.addEventListener("click", async e => {
   const b = e.target.closest("[data-pa]"); if (!b || !PV) return;
   const a = b.dataset.pa;
-  if (a === "bgl" || a === "bgr" || a === "bgx" || a === "bgurl") {
+  if (a === "bgl" || a === "bgr" || a === "bgx" || a === "bgurl" || a === "bgmulti") {
     const ctx = b.dataset.c, D = ctx === "p" ? PDRAFT : ADRAFT; if (!D) return;
     if (ctx === "p") pedRead(); else actorRead();
     D.backdrops = D.backdrops || []; const i = +b.dataset.i, L = D.backdrops;
     if (a === "bgx") L.splice(i, 1);
     else if (a === "bgl" && i > 0) [L[i - 1], L[i]] = [L[i], L[i - 1]];
     else if (a === "bgr" && i < L.length - 1) [L[i + 1], L[i]] = [L[i], L[i + 1]];
+    else if (a === "bgmulti") {
+      const raw = ((main.querySelector(`textarea[data-bgmulti="${ctx}"]`) || {}).value || "").split(/\s+/).map(x => x.trim()).filter(Boolean);
+      const links = [...new Set(raw.filter(x => /^https?:\/\//i.test(x)))].filter(x => !L.includes(x));
+      const bad = raw.length - raw.filter(x => /^https?:\/\//i.test(x)).length, dup = raw.filter(x => /^https?:\/\//i.test(x)).length - links.length;
+      const room = BGMAX - L.length, take = links.slice(0, room); L.push(...take);
+      const msg = [take.length ? "Añadidos " + take.length + "." : "No se añadió ninguno.", links.length > room ? (links.length - room) + " no caben (máximo " + BGMAX + ")." : "", bad ? bad + " ignorados por no ser enlaces http(s)." : "", dup > 0 ? dup + " repetidos." : ""].filter(Boolean).join(" ");
+      toast(msg);
+    }
     else if (a === "bgurl") {
       const u = (main.querySelector(`input[data-bgurl="${ctx}"]`) || {}).value.trim();
       if (!/^https?:\/\//i.test(u)) return toast("La dirección debe empezar por http:// o https://");
