@@ -13,6 +13,9 @@
 <title>Mi Biblioteca</title>
 <style>
 header{padding-top:calc(12px + env(safe-area-inset-top))!important}
+html.standalone header{padding-top:calc(12px + max(env(safe-area-inset-top), 24px))!important}
+#vplayer{touch-action:none;overscroll-behavior:none}
+html.vopen,html.vopen body{overscroll-behavior:none;touch-action:none}
 @media (hover:none){#search{font-size:16px}.btn{padding:11px 18px}nav button{padding:10px 14px}}
 #settings .sec{border-top:1px solid #333840;margin-top:22px;padding-top:6px}
 #dbxLink{display:inline-block;margin:4px 0 10px}
@@ -1097,7 +1100,11 @@ function renderSearch(){
 }
 
 /* ---------- Vídeo ---------- */
+try { if (navigator.standalone || matchMedia("(display-mode: standalone)").matches) document.documentElement.classList.add("standalone"); } catch(e) {}
+function pageLock(){ const b = document.body; if (b.dataset.sy !== undefined) return; const y = window.scrollY || 0; b.dataset.sy = y; b.style.position = "fixed"; b.style.top = -y + "px"; b.style.left = "0"; b.style.right = "0"; b.style.width = "100%"; b.style.overflow = "hidden"; document.documentElement.classList.add("vopen"); }
+function pageUnlock(){ const b = document.body; document.documentElement.classList.remove("vopen"); b.style.overflow = ""; if (b.dataset.sy === undefined) return; const y = +b.dataset.sy || 0; delete b.dataset.sy; b.style.position = b.style.top = b.style.left = b.style.right = b.style.width = ""; window.scrollTo(0, y); }
 const video = $("#video"), vp = $("#vplayer");
+vp.addEventListener("touchmove", e => { if (e.target !== video && !e.target.closest("button")) e.preventDefault(); }, { passive: false });
 let VCUR = null, CURURL = null, lastSave = 0, idleT;
 function srtToVtt(t){ return "WEBVTT\n\n" + t.replace(/\r/g, "").replace(/(\d+:\d+:\d+),(\d+)/g, "$1.$2"); }
 async function playVideo(item, fromStart){
@@ -1112,7 +1119,7 @@ async function playVideo(item, fromStart){
     let txt = "";
     try { txt = await textOf(item.entry); } catch(e) {}
     const line = txt.replace(/^\uFEFF/, "").split(/\r?\n/).map(x => x.trim()).find(x => x && !x.startsWith("#"));
-    if (!line) { showVmsg("El archivo .strm está vacío."); vp.classList.add("on"); document.body.style.overflow = "hidden"; return; }
+    if (!line) { showVmsg("El archivo .strm está vacío."); vp.classList.add("on"); pageLock(); return; }
     CURURL = line;
     video.referrerPolicy = "no-referrer";
     video.src = /^[a-z]:[\\/]/i.test(line) ? "file:///" + line.replace(/\\/g, "/") : line;
@@ -1130,7 +1137,7 @@ async function playVideo(item, fromStart){
   const p = progOf(item.entry.path);
   video.onloadedmetadata = () => { if (!fromStart && p && !p.done && p.t > 30) video.currentTime = p.t - 3; };
   vp.classList.add("on");
-  document.body.style.overflow = "hidden";
+  pageLock();
   hideNoAudio(); clearTimeout(audioT);
   video.muted = false; if (video.volume === 0) video.volume = 1;
   video.play().catch(() => {});
@@ -1170,7 +1177,7 @@ function closeVideo(){
   clearTimeout(audioT); hideNoAudio();
   if (VCUR && video.duration) setProg(VCUR.entry.path, video.currentTime, video.duration);
   video.pause(); video.removeAttribute("src"); video.load();
-  VCUR = null; vp.classList.remove("on"); document.body.style.overflow = "";
+  VCUR = null; vp.classList.remove("on"); pageUnlock();
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   render();
 }
@@ -1725,7 +1732,7 @@ $("#settings").addEventListener("click", e => { if (e.target.id === "settings") 
 function toast(m){ const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 3500); }
 
 /* ---------- Versión y actualización ---------- */
-const APP_VERSION = "2026-12-03 a3";
+const APP_VERSION = "2026-12-03 a4";
 async function checkUpdate(msgEl){
   const say = t => { if (msgEl) msgEl.textContent = t; };
   try {
@@ -1787,7 +1794,7 @@ function pvLock(why){
   clearTimeout(pvIdleT); clearTimeout(pvHideT);
   if (VCUR && VCUR.entry && VCUR.entry.path.startsWith(PREF)) {
     VCUR = null; clearTimeout(audioT); video.pause(); video.removeAttribute("src"); video.load();
-    vp.classList.remove("on"); document.body.style.overflow = ""; if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    vp.classList.remove("on"); pageUnlock(); if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   }
   for (const k of [...urlCache.keys()]) if (k.startsWith(PREF)) urlCache.delete(k);
   stack = stack.filter(x => !x.pers);
