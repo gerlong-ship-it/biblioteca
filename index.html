@@ -164,6 +164,25 @@ h2{font-size:20px;margin:26px 0 12px}
 .hcast h2{margin:0 0 4px;text-shadow:0 2px 10px rgba(0,0,0,.9)}
 .hcast .pills{display:grid;grid-auto-flow:column;grid-template-rows:repeat(2,auto);grid-auto-columns:max-content;gap:10px 12px;overflow-x:auto;padding-bottom:6px;margin:6px 0 0;scrollbar-width:thin}
 .hcast .pill{background:rgba(30,32,38,.82);backdrop-filter:blur(4px)}
+.brwrap{margin-right:30px}
+.subnav{display:inline-flex;flex-wrap:wrap;gap:2px;background:#2a2c31;border-radius:30px;padding:4px;max-width:100%}
+.subnav button,.gchips button{background:none;border:0;color:#aeb2ba;font:inherit;font-weight:600;padding:8px 18px;border-radius:24px;cursor:pointer}
+.subnav button:hover,.gchips button:hover{color:#fff}
+.subnav button.on,.gchips button.on{background:#6b6e75;color:#fff}
+.gchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}.gchips button{background:#23252a;padding:6px 14px;font-size:14px}
+.brbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:16px 0 18px}
+.brbar .cnt{color:#d8dbe0;margin-right:6px}
+.brbar button,.brbar select{background:#2a2c31;border:0;color:#fff;font:inherit;font-weight:600;padding:9px 18px;border-radius:24px;cursor:pointer}
+.brbar button:hover,.brbar select:hover{background:#3a3d44}
+.brwrap h3{margin:22px 0 8px}
+.rail{position:fixed;right:2px;top:80px;bottom:16px;z-index:30;display:flex;flex-direction:column;justify-content:center;align-items:center;touch-action:none;user-select:none;-webkit-user-select:none;width:30px}
+.rail span{font-size:11px;font-weight:700;color:#b3b7bf;line-height:clamp(12px,2.9vh,18px);padding:0 9px;cursor:pointer}
+.rail span.off{opacity:.25}.rail span:hover{color:#fff}
+.card{scroll-margin-top:84px}
+.fv{position:absolute;right:6px;bottom:4px;z-index:3;font-size:20px;line-height:1;padding:6px;color:rgba(255,255,255,.55);text-shadow:0 1px 4px rgba(0,0,0,.8);cursor:pointer}
+.fv:hover{color:#fff}.fv.on{color:#ff5d7a}
+.favbtn.on{color:#ff5d7a}
+@media (max-width:600px){.brwrap{margin-right:24px}.subnav button{padding:7px 12px}.rail span{padding:0 6px}}
 .slc{display:none!important;position:absolute;right:16px;bottom:14px;z-index:4;display:flex;gap:8px;align-items:center;background:rgba(0,0,0,.4);backdrop-filter:blur(6px);border-radius:20px;padding:4px 8px}
 .slc:empty{display:none}
 .slc .arr{background:none;border:0;color:#fff;font-size:20px;line-height:1;padding:2px 8px;border-radius:50%}
@@ -735,13 +754,13 @@ function render(){
   } else {
     const list = view === "series" ? S : M;
     const name = view === "series" ? "Series" : "Películas";
-    h = `<h2>${name} <span class="cs">(${list.length})</span></h2>` + (list.length ? `<div class="grid">${list.map(x => card(x)).join("")}</div>` : `<p class="cs">Nada por aquí.</p>`);
+    h = list.length ? brHTML(view === "series" ? "series" : "movies", list, x => card(x), hydrateImages) : `<h2>${name}</h2><p class="cs">Nada por aquí.</p>`;
   }
   if (PENDING.length) h = `<div class="hint"><span>No pude leer: <b>${PENDING.map(i => esc(issueText(i))).join("; ")}</b>.</span><button class="btn" id="fixPerm">${PENDING.some(i => i.e && i.e.code === "perm") ? "Dar permiso" : "Reintentar"}</button><button class="btn ghost" onclick="openSettings('', 'src')">📁 Carpetas</button></div>` + h;
   if (!getKey() && (LIB.movies.length || LIB.series.length)) h = `<div class="hint"><span>Para ver <b>carátulas, sinopsis y reparto</b> falta conectar TheMovieDB (gratis). Se hace una sola vez.</span><button class="btn" onclick="openSettings()">Configurar</button></div>` + h;
   main.innerHTML = h;
   if ($("#fixPerm")) $("#fixPerm").onclick = () => loadLibrary("refresh", true);
-  hydrateImages(main);
+  hydrateImages(main); if (view !== "home") brPost();
   if (view === "home") {
     mountSliders(main);
     const f = FEAT; if (f && f.item.meta !== undefined) f._drawn = true;
@@ -765,8 +784,122 @@ function renderWelcome(){
   if ($("#openLib")) $("#openLib").onclick = () => loadLibrary("first", true);
   $("#dbxOpen").onclick = () => openSettings("", lsGet(DK.ref) ? "src" : true);
 }
+/* ---------- Navegación estilo Emby: píldoras, orden, abecedario, favoritos ---------- */
+const BR = {}, FAVK = "mibiblio.favs", LETTERS = "#ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+let BRD = null, BRTOK = 0;
+const favSet = () => { try { return new Set(JSON.parse(lsGet(FAVK) || "[]")); } catch(e) { return new Set(); } };
+const brHash = t => { let h = 5381; for (const c of t) h = ((h * 33) ^ c.charCodeAt(0)) >>> 0; return h.toString(36); };
+const favKey = it => brHash(it.kind + "|" + (it.kind === "movie" ? it.entry.path : it.title));
+const itTitle = it => it.pers ? pT(it) : it.title;
+const itYear = it => String(it.pers ? pY(it) : it.year || "");
+const itAdded = it => it.kind === "series" ? Math.max(0, ...it.eps.map(e => e.added || 0)) : (it.added || 0);
+const itGenres = it => ((it.pers ? it.ed && it.ed.genres : it.meta && it.meta.genres) || []).filter(Boolean);
+const ART = /^(the|a|an|el|la|los|las|un|una|le|les|il|der|die|das)\s+/;
+const skey = t => norm(t).replace(/^[^a-z0-9]+/, "").replace(ART, "");
+const letterOf = k => /^[a-z]/.test(k) ? k[0].toUpperCase() : "#";
+const withFav = (html, it, favs) => { const k = favKey(it); return html.replace('<div class="poster">', `<div class="poster"><span class="fv${favs.has(k) ? " on" : ""}" data-fav="${k}" title="Favorito">♥</span>`); };
+function brHTML(ctx, items, cardFn, hyd){
+  const st = BR[ctx] || (BR[ctx] = { tab: "all", sort: "name", dir: 1, genre: "", sug: null });
+  const favs = favSet();
+  const tabs = ctx === "pers" ? [["all", "Todo"], ["movies", "Películas"], ["series", "Series"]] : [["all", ctx === "series" ? "Series" : "Películas"]];
+  tabs.push(["sug", "Sugerencias"]);
+  if (items.some(x => itAdded(x) > 0)) tabs.push(["rec", "Recientes"]);
+  const gens = new Map(); for (const x of items) for (const g of itGenres(x)) gens.set(g, (gens.get(g) || 0) + 1);
+  if (gens.size) tabs.push(["gen", ctx === "pers" ? "Etiquetas" : "Géneros"]);
+  tabs.push(["fav", "Favoritos"]);
+  if (!tabs.some(t => t[0] === st.tab)) st.tab = "all";
+  if (st.genre && !gens.has(st.genre)) st.genre = "";
+  const cmp = (a, b) => { let r; if (st.sort === "year") r = (parseInt(itYear(a)) || 0) - (parseInt(itYear(b)) || 0); else if (st.sort === "added") r = itAdded(a) - itAdded(b); else { const x = skey(itTitle(a)), y = skey(itTitle(b)); r = x < y ? -1 : x > y ? 1 : 0; } return r * st.dir || (skey(itTitle(a)) < skey(itTitle(b)) ? -1 : 1); };
+  let base = items;
+  if (st.tab === "movies") base = items.filter(x => x.kind === "movie"); else if (st.tab === "series") base = items.filter(x => x.kind === "series");
+  else if (st.tab === "fav") base = items.filter(x => favs.has(favKey(x)));
+  let list, grouped = false;
+  if (st.tab === "sug") { if (!st.sug) st.sug = shuffled(items).slice(0, 30).map(x => x.id); const m = new Map(items.map(x => [x.id, x])); list = st.sug.map(i => m.get(i)).filter(Boolean); }
+  else if (st.tab === "rec") list = items.slice().sort((a, b) => itAdded(b) - itAdded(a)).slice(0, 60);
+  else if (st.tab === "gen") { if (st.genre) list = items.filter(x => itGenres(x).includes(st.genre)).sort(cmp); else { grouped = true; list = items.filter(x => itGenres(x).length); } }
+  else list = base.slice().sort(cmp);
+  const cf = x => withFav(cardFn(x), x, favs);
+  const ordered = st.tab === "all" || st.tab === "movies" || st.tab === "series" || st.tab === "fav" || (st.tab === "gen" && st.genre);
+  let h = `<div class="brwrap"><div class="subnav">${tabs.map(([k, l]) => `<button data-br="tab" data-t="${k}" class="${k === st.tab ? "on" : ""}">${l}</button>`).join("")}</div>`;
+  if (st.tab === "gen") h += `<div class="gchips"><button data-br="genre" data-g="" class="${st.genre ? "" : "on"}">Todos</button>${[...gens.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([g, n]) => `<button data-br="genre" data-g="${esc(g)}" class="${g === st.genre ? "on" : ""}">${esc(g)} · ${n}</button>`).join("")}</div>`;
+  h += `<div class="brbar"><span class="cnt">${list.length} elemento${list.length === 1 ? "" : "s"}</span><button data-br="rand">🔀 Aleatorio</button>`;
+  if (ordered) h += `<select data-brsort title="Ordenar"><option value="name"${st.sort === "name" ? " selected" : ""}>Nombre</option><option value="year"${st.sort === "year" ? " selected" : ""}>Año</option><option value="added"${st.sort === "added" ? " selected" : ""}>Añadidas recientemente</option></select><button data-br="dir" title="Cambiar sentido">${st.dir > 0 ? "↑ Ascendente" : "↓ Descendente"}</button>`;
+  h += `</div>`;
+  const D = BRD = { ctx, list, cardFn: cf, n: 0, grid: null, letters: {}, hyd, tok: ++BRTOK };
+  if (!list.length) h += `<p class="cs">${st.tab === "fav" ? "Aún no has marcado ninguna. Pulsa el ♥ de una carátula o de su ficha." : "Nada por aquí."}</p>`;
+  else if (grouped) {
+    const by = new Map(); for (const x of list) for (const g of itGenres(x)) { if (!by.has(g)) by.set(g, []); by.get(g).push(x); }
+    for (const g of [...by.keys()].sort((a, b) => a.localeCompare(b))) h += `<h3>${esc(g)} <span class="cs">(${by.get(g).length})</span></h3><div class="grid">${by.get(g).sort(cmp).map(cf).join("")}</div>`;
+    D.n = D.list.length;
+  } else {
+    D.n = Math.min(150, list.length);
+    h += `<div class="grid" id="brgrid">${list.slice(0, D.n).map(cf).join("")}</div>`;
+    if (ordered && st.sort === "name" && list.length >= 20) {
+      list.forEach((x, i) => { const L = letterOf(skey(itTitle(x))); if (!(L in D.letters)) D.letters[L] = i; });
+      h += `<div class="rail">${[...LETTERS].map(l => `<span data-br="L" data-l="${l}" class="${l in D.letters ? "" : "off"}">${l}</span>`).join("")}</div>`;
+    }
+  }
+  return h + `</div>`;
+}
+function brFill(upTo){
+  const D = BRD; if (!D || !D.grid || !D.grid.isConnected) return;
+  while (D.n < Math.min(upTo, D.list.length)) {
+    const e = Math.min(D.n + 200, D.list.length), w = document.createElement("div"); w.style.display = "contents";
+    w.innerHTML = D.list.slice(D.n, e).map(D.cardFn).join(""); D.grid.appendChild(w); D.n = e;
+    if (D.hyd) D.hyd(w);
+  }
+  if (D.after) D.after();
+}
+function brPost(after){
+  const D = BRD; if (!D) return; D.grid = $("#brgrid"); D.after = after;
+  if (!D.grid) return;
+  const step = () => { if (BRD !== D || !D.grid.isConnected || D.n >= D.list.length) return; brFill(D.n + 200); setTimeout(step, 40); };
+  setTimeout(step, 80);
+}
+function brRerender(){ if (!BRD) return; if (BRD.ctx === "pers") renderPersonal(); else render(); }
+function brJump(l){
+  const D = BRD; if (!D || !D.grid) return;
+  let i = LETTERS.indexOf(l), t = null;
+  for (let k = i; k < LETTERS.length && !t; k++) if (LETTERS[k] in D.letters) t = LETTERS[k];
+  for (let k = i; k >= 0 && !t; k--) if (LETTERS[k] in D.letters) t = LETTERS[k];
+  if (!t) return;
+  const idx = D.letters[t]; brFill(idx + 30);
+  const el = D.grid.querySelectorAll(".card")[idx]; if (el) el.scrollIntoView({ block: "start" });
+}
+main.addEventListener("click", e => {
+  const f = e.target.closest("[data-fav]"); if (!f) return;
+  e.stopImmediatePropagation(); e.preventDefault();
+  const k = f.dataset.fav, fs = favSet(); if (fs.has(k)) fs.delete(k); else fs.add(k); lsSet(FAVK, JSON.stringify([...fs]));
+  const on = fs.has(k);
+  main.querySelectorAll(`[data-fav="${k}"]`).forEach(x => { x.classList.toggle("on", on); if (x.classList.contains("favbtn")) x.textContent = on ? "♥ En favoritos" : "♡ Favorito"; });
+  if (BRD && BR[BRD.ctx] && BR[BRD.ctx].tab === "fav" && !on && main.querySelector(".brwrap")) brRerender();
+}, true);
+main.addEventListener("click", e => {
+  const b = e.target.closest("[data-br]"); if (!b || !BRD) return;
+  const st = BR[BRD.ctx], a = b.dataset.br;
+  if (a === "L") return brJump(b.dataset.l);
+  if (a === "tab") { st.tab = b.dataset.t; st.sug = null; st.genre = ""; }
+  else if (a === "genre") st.genre = b.dataset.g;
+  else if (a === "dir") st.dir = -st.dir;
+  else if (a === "rand") {
+    const pool = BRD.list; if (!pool.length) return toast("No hay nada que abrir aquí.");
+    const it = pool[Math.floor(Math.random() * pool.length)];
+    stack.push(it); return render();
+  }
+  brRerender();
+});
+main.addEventListener("change", e => { const s = e.target.closest("select[data-brsort]"); if (!s || !BRD) return; BR[BRD.ctx].sort = s.value; BR[BRD.ctx].dir = s.value === "name" ? 1 : -1; brRerender(); });
+const railAt = e => { const el = document.elementFromPoint(e.clientX, e.clientY), b = el && el.closest && el.closest(".rail span[data-l]"); if (b) brJump(b.dataset.l); };
+main.addEventListener("pointerdown", e => { if (e.target.closest(".rail")) { e.preventDefault(); railAt(e); } });
+main.addEventListener("pointermove", e => { if (e.target.closest(".rail") && (e.buttons || e.pointerType === "touch")) railAt(e); });
+function favButton(item){
+  if (item.kind !== "movie" && item.kind !== "series") return;
+  const info = main.querySelector(".hero2 .info"); if (!info || info.querySelector(".favbtn")) return;
+  const k = favKey(item), on = favSet().has(k), b = document.createElement("button");
+  b.className = "btn ghost favbtn" + (on ? " on" : ""); b.dataset.fav = k; b.style.marginTop = "10px"; b.textContent = on ? "♥ En favoritos" : "♡ Favorito"; info.appendChild(b);
+}
 function renderDetail(item, keep){
-  try { return item.pers ? renderPersDetail(item, keep) : renderDetail0(item, keep); }
+  try { const r = item.pers ? renderPersDetail(item, keep) : renderDetail0(item, keep); favButton(item); return r; }
   catch(e) {
     console.error(e);
     main.innerHTML = `<button class="back" id="back">← Volver</button><div class="empty" style="margin-top:30px"><p>No he podido dibujar esta ficha.</p><p class="cs">${esc(e.message || String(e))}</p></div>`;
@@ -1507,7 +1640,7 @@ $("#settings").addEventListener("click", e => { if (e.target.id === "settings") 
 function toast(m){ const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 3500); }
 
 /* ---------- Versión y actualización ---------- */
-const APP_VERSION = "2026-12-03 q";
+const APP_VERSION = "2026-12-03 r";
 async function checkUpdate(msgEl){
   const say = t => { if (msgEl) msgEl.textContent = t; };
   try {
@@ -1757,11 +1890,10 @@ function renderPersonal(){
   else if (!PERS.movies.length && !PERS.series.length) h += `<p class="cs" style="margin-top:20px">No encontré vídeos ni .strm en tus carpetas de Personal.</p>`;
   else {
     h += `<input id="pfilter" type="search" placeholder="Buscar en Personal (título, actor, etiqueta)…" autocomplete="off" style="width:100%;max-width:420px;margin-top:14px">`;
-    if (PERS.movies.length) h += `<h2>Películas <span class="cs">(${PERS.movies.length})</span></h2><div class="grid">${PERS.movies.map(persCard).join("")}</div>`;
-    if (PERS.series.length) h += `<h2>Series <span class="cs">(${PERS.series.length})</span></h2><div class="grid">${PERS.series.map(persCard).join("")}</div>`;
+    h += brHTML("pers", [...PERS.movies, ...PERS.series], persCard, () => persHydrate());
     h += `<p class="cs" style="margin-top:22px">Abre una ficha y pulsa «✏ Editar» para poner carátula, sinopsis, reparto…</p>`;
   }
-  main.innerHTML = h; persHydrate();
+  main.innerHTML = h; persHydrate(); if (main.querySelector(".brwrap")) brPost(persFilter);
   const fi = $("#pfilter"); if (fi) { fi.value = PFILTER; persFilter(); }
 }
 function persFilter(){ const q = norm(PFILTER); main.querySelectorAll(".card[data-pq]").forEach(c => c.style.display = !q || c.dataset.pq.includes(q) ? "" : "none"); }
