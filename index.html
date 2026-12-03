@@ -180,6 +180,12 @@ h2{font-size:20px;margin:26px 0 12px}
 .rail span.off{opacity:.25}.rail span:hover{color:#fff}
 .card{scroll-margin-top:84px}
 .bpanel{margin:10px 0}
+.hero2 .binfo{grid-template-columns:max-content 1fr max-content 1fr;gap:3px 22px;max-width:760px;font-size:13px;margin:8px 0;text-shadow:0 1px 6px rgba(0,0,0,.9)}
+.hero2 .binfo .bl{color:#b9bec7}
+.hero2 .baka{font-size:12px;margin:6px 0 2px}
+.babtns{margin-top:10px;display:flex;gap:8px;flex-wrap:wrap}
+.babtns .btn{padding:6px 12px;font-size:13px}
+@media (max-width:900px){.hero2 .binfo{grid-template-columns:max-content 1fr}}
 .binfo{display:grid;grid-template-columns:max-content 1fr;gap:6px 22px;max-width:700px;margin:10px 0}.binfo .bl{color:#9ea3ac}
 .bgal{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}.bgal img{height:190px;border-radius:8px;background:#15171b}
 .apill{position:absolute;top:16px;right:16px;z-index:5;background:rgba(0,0,0,.55);backdrop-filter:blur(6px);border:1px solid rgba(255,255,255,.18);color:#fff;font:inherit;font-weight:600;font-size:14px;padding:7px 16px;border-radius:20px;cursor:pointer;max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -1690,7 +1696,7 @@ $("#settings").addEventListener("click", e => { if (e.target.id === "settings") 
 function toast(m){ const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 3500); }
 
 /* ---------- Versión y actualización ---------- */
-const APP_VERSION = "2026-12-03 x";
+const APP_VERSION = "2026-12-03 y";
 async function checkUpdate(msgEl){
   const say = t => { if (msgEl) msgEl.textContent = t; };
   try {
@@ -2407,11 +2413,46 @@ function babeParse(txt){
   if (!info.length && !bio) return null;
   const r = { info: info.slice(0, 40), at: Date.now() }; if (aka) r.aka = aka; if (bio) r.bio = bio; return r;
 }
-function babeBox(a){
+const BMES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+const BPAIS = { "czech republic": "República Checa", "czechia": "Chequia", "united states": "Estados Unidos", "usa": "EE. UU.", "united kingdom": "Reino Unido", "uk": "Reino Unido", "england": "Inglaterra", "spain": "España", "germany": "Alemania", "france": "Francia", "italy": "Italia", "russia": "Rusia", "ukraine": "Ucrania", "hungary": "Hungría", "poland": "Polonia", "romania": "Rumanía", "slovakia": "Eslovaquia", "netherlands": "Países Bajos", "brazil": "Brasil", "mexico": "México", "canada": "Canadá", "japan": "Japón", "sweden": "Suecia", "switzerland": "Suiza", "belgium": "Bélgica", "latvia": "Letonia", "lithuania": "Lituania", "belarus": "Bielorrusia", "denmark": "Dinamarca", "norway": "Noruega", "finland": "Finlandia", "greece": "Grecia", "turkey": "Turquía", "ireland": "Irlanda", "moldova": "Moldavia", "kazakhstan": "Kazajistán", "thailand": "Tailandia", "philippines": "Filipinas", "croatia": "Croacia", "slovenia": "Eslovenia", "bulgaria": "Bulgaria", "serbia": "Serbia", "austria": "Austria", "portugal": "Portugal", "colombia": "Colombia", "argentina": "Argentina", "venezuela": "Venezuela", "cuba": "Cuba", "australia": "Australia", "china": "China" };
+const BNAC = { czech: "Checa", american: "Estadounidense", british: "Británica", english: "Inglesa", spanish: "Española", german: "Alemana", french: "Francesa", italian: "Italiana", russian: "Rusa", ukrainian: "Ucraniana", hungarian: "Húngara", polish: "Polaca", romanian: "Rumana", slovak: "Eslovaca", dutch: "Neerlandesa", brazilian: "Brasileña", colombian: "Colombiana", argentinian: "Argentina", argentine: "Argentina", mexican: "Mexicana", canadian: "Canadiense", japanese: "Japonesa", chinese: "China", swedish: "Sueca", swiss: "Suiza", austrian: "Austriaca", belgian: "Belga", portuguese: "Portuguesa", latvian: "Letona", lithuanian: "Lituana", bulgarian: "Búlgara", serbian: "Serbia", croatian: "Croata", slovenian: "Eslovena", belarusian: "Bielorrusa", venezuelan: "Venezolana", cuban: "Cubana", australian: "Australiana", danish: "Danesa", norwegian: "Noruega", finnish: "Finlandesa", greek: "Griega", turkish: "Turca", irish: "Irlandesa", moldovan: "Moldava", kazakh: "Kazaja", thai: "Tailandesa", filipino: "Filipina" };
+const BETN = { "caucasian": "Caucásica", "white": "Blanca", "white / caucasian": "Caucásica", "latina": "Latina", "latin": "Latina", "hispanic": "Hispana", "asian": "Asiática", "black": "Negra", "black / african american": "Afroamericana", "ebony": "Negra", "middle eastern": "Oriente Medio", "native american": "Nativa americana", "mixed": "Mixta", "mediterranean": "Mediterránea" };
+const BPELO = { "brown": "Castaño", "brunette": "Castaño", "blonde": "Rubio", "black": "Negro", "red": "Pelirrojo", "redhead": "Pelirrojo", "auburn": "Caoba", "grey": "Gris", "gray": "Gris", "dark": "Oscuro", "light brown": "Castaño claro", "dark brown": "Castaño oscuro", "dark blonde": "Rubio oscuro", "light blonde": "Rubio claro", "platinum": "Platino", "ginger": "Pelirrojo", "pink": "Rosa", "blue": "Azul" };
+const BOJOS = { "brown": "Marrones", "hazel": "Avellana", "blue": "Azules", "green": "Verdes", "grey": "Grises", "gray": "Grises", "black": "Negros", "blue-green": "Azul verdoso", "green-brown": "Verde marrón", "amber": "Ámbar", "dark": "Oscuros", "dark brown": "Marrón oscuro", "light brown": "Marrón claro" };
+const BSIGNO = { aries: "Aries", taurus: "Tauro", gemini: "Géminis", cancer: "Cáncer", leo: "Leo", virgo: "Virgo", libra: "Libra", scorpio: "Escorpio", sagittarius: "Sagitario", capricorn: "Capricornio", aquarius: "Acuario", pisces: "Piscis" };
+function babeMap(v, map){
+  const parts = String(v).split(/\s*[\/,]\s*/).filter(Boolean), out = parts.map(p => map[p.toLowerCase()]);
+  const whole = map[String(v).trim().toLowerCase()]; if (whole) return whole;
+  return out.length && out.every(Boolean) ? out.join(" / ") : v;
+}
+function babeVal(label, v){
+  v = String(v).replace(/\s*\(#\d+\)/g, "").trim();
+  const k = String(label).toLowerCase(); let m;
+  if (k === "age") { m = v.match(/^(\d+)\s*years?(?:\s*(?:old|young))?$/i); return m ? m[1] + " años" : v; }
+  if (k === "born" || k === "birthday") { m = v.match(/(?:[A-Za-z]+day\s+)?(\d{1,2})(?:st|nd|rd|th)?\s+of\s+([A-Za-z]+)\s+(\d{4})/); const mi = m && ["january","february","march","april","may","june","july","august","september","october","november","december"].indexOf(m[2].toLowerCase()); return m && mi >= 0 ? `${+m[1]} de ${BMES[mi]} de ${m[3]}` : v; }
+  if (k === "height") { m = v.match(/(\d{2,3})\s*cm/i); if (m) return m[1] + " cm"; m = v.match(/(\d)'\s*(\d{1,2})/); return m ? Math.round((+m[1] * 12 + +m[2]) * 2.54) + " cm" : v; }
+  if (k === "weight") { m = v.match(/(\d{2,3})\s*kg/i); if (m) return m[1] + " kg"; m = v.match(/(\d{2,3})\s*lbs?/i); return m ? Math.round(+m[1] * .4536) + " kg" : v; }
+  if (k === "years active") return v.replace(/started around (\d+) years? old/i, "empezó con unos $1 años").replace(/(\d+) years? active/i, "$1 años en activo").replace(/\bpresent\b/i, "actualidad");
+  if (k === "birthplace" || k === "born in" || k === "country") return v.split(/\s*,\s*/).map(p => BPAIS[p.toLowerCase()] || p.replace(/^(.+) Region$/i, "Región de $1")).join(", ");
+  if (k === "nationality") { const t = v.replace(/^\(|\)$/g, "").trim(); return babeMap(t, BNAC) !== t ? babeMap(t, BNAC) : t.replace(/^./, c => c.toUpperCase()); }
+  if (k === "ethnicity") return babeMap(v, BETN);
+  if (k === "hair color" || k === "hair") return babeMap(v, BPELO);
+  if (k === "eye color" || k === "eyes") return babeMap(v, BOJOS);
+  if (k === "sign" || k === "star sign" || k === "zodiac") return babeMap(v, BSIGNO);
+  if (k === "boobs" || k === "breasts") return babeMap(v, { real: "Naturales", natural: "Naturales", fake: "Operados" });
+  return v;
+}
+const babeAka = t => String(t || "").replace(/\s*(more info on|see more|show more|view all)\b.*$/i, "").replace(/\s+-\s+/g, ", ").replace(/[,\s]+$/, "").trim();
+function babeHero(a){
+  const b = a.babe; if (!b) return "";
+  const rows = (b.info || []).map(([l, v]) => `<div class="bl">${esc(BLBL[String(l).toLowerCase()] || l)}</div><div>${esc(babeVal(l, v))}</div>`).join("");
+  const aka = babeAka(b.aka);
+  return `${aka ? `<p class="cs baka">También conocida como: ${esc(aka)}</p>` : ""}${rows ? `<div class="binfo">${rows}</div>` : ""}${b.bio ? `<div class="ov" id="bbio"></div>` : ""}`;
+}
+function babeBtns(a){
   const b = a.babe;
-  const rows = b ? (b.info || []).map(([l, v]) => `<div class="bl">${esc(BLBL[String(l).toLowerCase()] || l)}</div><div>${esc(v)}</div>`).join("") : "";
-  const panel = PBP ? `<div class="bpanel"><p class="cs">1. Abre la página del actor en Babepedia con tu navegador.<br>2. Selecciona todo (Ctrl+A; en iPad: mantén pulsado y «Seleccionar todo») y copia (Ctrl+C).<br>3. Pega aquí abajo (Ctrl+V) y pulsa «Guardar datos».</p><textarea id="bptxt" rows="8" placeholder="Pega aquí el texto de la página…" style="width:100%;max-width:900px"></textarea><p><button class="btn" data-pa="bpsave">Guardar datos</button> <button class="btn ghost" data-pa="bpcancel">Cancelar</button></p></div>` : "";
-  return `<div id="babebox"><h2 class="fsec">Datos de Babepedia</h2>${b && b.aka ? `<p class="cs">También conocida como: ${esc(b.aka)}</p>` : ""}${rows ? `<div class="binfo">${rows}</div>` : ""}${b && b.bio ? `<p class="ov" style="max-width:900px;white-space:pre-line">${esc(b.bio)}</p>` : ""}${b ? "" : '<p class="cs">Aún no hay datos. Cópialos de su página de Babepedia, sin escribir nada a mano.</p>'}<p>${PBP ? "" : `<button class="btn ghost" data-pa="bpaste">📋 ${b ? "Actualizar" : "Pegar"} de Babepedia</button>`}${b && !PBP ? ' <button class="btn ghost" data-pa="bpdel">Quitar estos datos</button>' : ""}</p>${panel}${b && b.at ? `<p class="cs">Fuente: Babepedia · guardado el ${new Date(b.at).toLocaleDateString("es-ES")}. Lo escrito a mano no se pisa.</p>` : ""}</div>`;
+  if (PBP) return `<div class="bpanel"><p class="cs">1. Abre la página del actor en Babepedia con tu navegador.<br>2. Selecciona todo (Ctrl+A; en iPad: mantén pulsado y «Seleccionar todo») y copia (Ctrl+C).<br>3. Pega aquí abajo (Ctrl+V) y pulsa «Guardar datos».</p><textarea id="bptxt" rows="6" placeholder="Pega aquí el texto de la página…" style="width:100%;max-width:700px;background:rgba(0,0,0,.55);color:var(--text);border:1px solid #3a3d45;border-radius:6px;padding:8px"></textarea><p><button class="btn" data-pa="bpsave">Guardar datos</button> <button class="btn ghost" data-pa="bpcancel">Cancelar</button></p></div>`;
+  return `<button class="btn ghost" data-pa="bpaste">📋 ${b ? "Actualizar" : "Pegar"} de Babepedia</button>${b ? ' <button class="btn ghost" data-pa="bpdel">Quitar datos</button>' : ""}`;
 }
 function renderPersActor(item, keep){
   const a = actorIdx().get(item.key) || { key: item.key, name: item.key, photo: "", bio: "", items: [] };
@@ -2420,13 +2461,14 @@ function renderPersActor(item, keep){
   main.innerHTML = `<button class="back" id="back">← Volver</button><button class="back" data-pa="phome">🏠 Inicio de Personal</button>
     <div class="hero2" style="background:linear-gradient(140deg,hsl(${hue(a.name)} 35% 22%),#101114)">${(a.backdrops || []).length ? slHTML([]) : ""}<div class="detail"><div class="poster">${a.photo ? `<img alt="" src="${esc(a.photo)}">` : placeholder(a.name, "")}</div><div class="info">
     <h1>${esc(a.name)}</h1><div class="meta">${n} título${n === 1 ? "" : "s"} en Personal</div>
-    ${a.bio ? `<div class="ov">${esc(a.bio)}</div>` : '<p class="cs">Sin biografía ni notas todavía. Pulsa «✏ Editar actor» para escribirlas.</p>'}
-    <button class="btn ghost" data-pa="aedit">✏ Editar actor</button></div></div></div>
-    ${babeBox(a)}
+    ${babeHero(a)}
+    ${a.bio ? `<div class="ov">${esc(a.bio)}</div>` : (a.babe && a.babe.bio) ? "" : '<p class="cs">Sin biografía ni notas todavía. Pulsa «✏ Editar actor» para escribirlas, o «Pegar de Babepedia».</p>'}
+    <div class="babtns"><button class="btn ghost" data-pa="aedit">✏ Editar actor</button> ${babeBtns(a)}</div></div></div></div>
     ${n ? [["Películas", "movie"], ["Series", "series"]].map(([t, k]) => { const l = a.items.filter(x => x.kind === k); return l.length ? `<h2 class="fsec">${t} <span class="cs">(${l.length})</span></h2><div class="grid">${l.map(persCard).join("")}</div>` : ""; }).join("") : '<h2>Títulos <span class="cs">(0)</span></h2><p class="cs">Ninguno por ahora.</p>'}`;
   $("#back").onclick = () => { stack.pop(); render(); };
   const slA = main.querySelector(".hero2 .sl"); if (slA) slA._imgs = a.backdrops || [];
   mountSliders(main);
+  const bb = $("#bbio"); if (bb && a.babe) bioFit(bb, main.querySelector(".hero2"), bioSplit(fixPunct(a.babe.bio)));
   persHydrate(); if (!keep) scrollTo(0, 0);
 }
 function renderActorEdit(){
