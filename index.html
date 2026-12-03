@@ -820,6 +820,29 @@ const ART = /^(the|a|an|el|la|los|las|un|una|le|les|il|der|die|das)\s+/;
 const skey = t => norm(t).replace(/^[^a-z0-9]+/, "").replace(ART, "");
 const letterOf = k => /^[a-z]/.test(k) ? k[0].toUpperCase() : "#";
 const withFav = (html, it, favs) => { const k = favKey(it); return html.replace('<div class="poster">', `<div class="poster"><span class="fv${favs.has(k) ? " on" : ""}" data-fav="${k}" title="Favorito">♥</span>`); };
+let UPG = { busy: false, done: 0, total: 0, ran: false };
+function peopleOf(items, kind){
+  const m = new Map();
+  for (const x of items) { const mt = x.meta; if (!mt) continue; for (const c of (kind === "dir" ? mt.dirs : mt.cast) || []) { if (!c.id) continue; const e = m.get(c.id) || { id: c.id, name: c.n, photo: c.p || "", g: c.g || 0, n: 0 }; e.n++; if (!e.photo && c.p) e.photo = c.p; if (!e.g && c.g) e.g = c.g; m.set(c.id, e); } }
+  return [...m.values()].sort((a, b) => b.n - a.n || a.name.localeCompare(b.name, "es", { sensitivity: "base" }));
+}
+async function upgradeMetas(items){
+  if (UPG.ran || !getKey() || keyBad) return; UPG.ran = true; UPG.busy = true; UPG.total = items.length; UPG.done = 0;
+  const step = async x => { try { await ensureMeta(x); const m = x.meta; if (m && m.id && m.v !== 3) { const type = x.kind === "series" ? "tv" : "movie", d = await limit(() => tmdb(`/${type}/${m.id}`, { append_to_response: "credits" })); if (d) { const n = slim(d, type); await idbSet(metaKey(x), n); x.meta = n; } } } catch(e) {} UPG.done++; const el = $("#upg"); if (el) el.textContent = UPG.done + " de " + UPG.total; };
+  for (let i = 0; i < items.length; i += 20) await Promise.all(items.slice(i, i + 20).map(step));
+  UPG.busy = false;
+  if (BRD && !stack.length && view !== "home" && ["act", "dir"].includes((BR[BRD.ctx] || {}).tab)) render();
+}
+function peopleHTML(ctx, items, st){
+  if (!getKey()) return '<p class="cs" style="margin-top:16px">Para ver actores y directores hace falta conectar TheMovieDB en ⚙ Ajustes.</p>';
+  const kind = st.tab; if (!UPG.ran) upgradeMetas(LIB.movies.concat(LIB.series).filter(x => items.includes(x) || true));
+  const all = peopleOf(items, kind), more = st.more || 200;
+  const groups = kind === "dir" ? [["Directores", all]] : [["Actrices", all.filter(p => p.g === 1)], ["Actores", all.filter(p => p.g === 2)], ["Sin clasificar", all.filter(p => p.g !== 1 && p.g !== 2)]];
+  let h = UPG.busy ? `<p class="cs" style="margin-top:14px">Reuniendo datos de tu biblioteca… <b id="upg">${UPG.done} de ${UPG.total}</b>. La primera vez tarda unos minutos.</p>` : "";
+  if (!all.length) return h + (UPG.busy ? "" : '<p class="cs" style="margin-top:14px">Todavía no hay datos de reparto.</p>');
+  for (const [t, l] of groups) if (l.length) h += `<h2 class="fsec">${t} <span class="cs">(${l.length})</span></h2><div class="pills">${l.slice(0, more).map(p => personPill(p, p.n + (p.n > 1 ? " títulos" : " título") + " en tu biblioteca")).join("")}</div>${l.length > more ? `<button class="btn ghost" data-br="more">Ver más (${l.length - more})</button>` : ""}`;
+  return h;
+}
 function brHTML(ctx, items, cardFn, hyd){
   const st = BR[ctx] || (BR[ctx] = { tab: "all", sort: "name", dir: 1, genre: "", sug: null });
   const favs = favSet();
@@ -829,6 +852,7 @@ function brHTML(ctx, items, cardFn, hyd){
   const gens = new Map(); for (const x of items) for (const g of itGenres(x)) gens.set(g, (gens.get(g) || 0) + 1);
   if (gens.size) tabs.push(["gen", ctx === "pers" ? "Etiquetas" : "Géneros"]);
   tabs.push(["fav", "Favoritos"]);
+  if (ctx !== "pers") tabs.push(["act", "Actores"], ["dir", "Directores"]);
   if (!tabs.some(t => t[0] === st.tab)) st.tab = "all";
   if (st.genre && !gens.has(st.genre)) st.genre = "";
   const cmp = (a, b) => { let r; if (st.sort === "year") r = (parseInt(itYear(a)) || 0) - (parseInt(itYear(b)) || 0); else if (st.sort === "added") r = itAdded(a) - itAdded(b); else { const x = skey(itTitle(a)), y = skey(itTitle(b)); r = x < y ? -1 : x > y ? 1 : 0; } return r * st.dir || (skey(itTitle(a)) < skey(itTitle(b)) ? -1 : 1); };
@@ -840,6 +864,10 @@ function brHTML(ctx, items, cardFn, hyd){
   else if (st.tab === "rec") list = items.slice().sort((a, b) => itAdded(b) - itAdded(a)).slice(0, 60);
   else if (st.tab === "gen") { if (st.genre) list = items.filter(x => itGenres(x).includes(st.genre)).sort(cmp); else { grouped = true; list = items.filter(x => itGenres(x).length); } }
   else list = base.slice().sort(cmp);
+  if (st.tab === "act" || st.tab === "dir") {
+    BRD = { ctx, list: [], cardFn: x => "", n: 0, grid: null, letters: {}, tok: ++BRTOK };
+    return `<div class="brwrap"><div class="subnav">${tabs.map(([k, l]) => `<button data-br="tab" data-t="${k}" class="${k === st.tab ? "on" : ""}">${l}</button>`).join("")}</div>${peopleHTML(ctx, items, st)}</div>`;
+  }
   const cf = x => withFav(cardFn(x), x, favs);
   const ordered = st.tab === "all" || st.tab === "movies" || st.tab === "series" || st.tab === "fav" || (st.tab === "gen" && st.genre);
   let h = `<div class="brwrap"><div class="subnav">${tabs.map(([k, l]) => `<button data-br="tab" data-t="${k}" class="${k === st.tab ? "on" : ""}">${l}</button>`).join("")}</div>`;
@@ -903,6 +931,7 @@ main.addEventListener("click", e => {
   if (a === "tab") { st.tab = b.dataset.t; st.sug = null; st.genre = ""; }
   else if (a === "genre") st.genre = b.dataset.g;
   else if (a === "dir") st.dir = -st.dir;
+  else if (a === "more") st.more = (st.more || 200) + 200;
   else if (a === "rand") {
     const pool = BRD.list; if (!pool.length) return toast("No hay nada que abrir aquí.");
     const it = pool[Math.floor(Math.random() * pool.length)];
@@ -1249,18 +1278,20 @@ async function tmdb(path, params = {}){
   }
   throw new Error("busy");
 }
-const castOf = d => ((d.credits || {}).cast || []).slice(0, 14).map(c => ({ id: c.id, n: c.name, c: c.character, p: c.profile_path }));
+const castOf = d => ((d.credits || {}).cast || []).slice(0, 14).map(c => ({ id: c.id, n: c.name, c: c.character, p: c.profile_path, g: c.gender || 0 }));
+const dirsOf = (d, type) => (type === "movie" ? ((d.credits || {}).crew || []).filter(c => c.job === "Director") : (d.created_by || [])).map(c => ({ id: c.id, n: c.name, p: c.profile_path, g: c.gender || 0 }));
 function slim(d, type){
-  if (type === "movie") return { id: d.id, title: d.title, overview: d.overview, tagline: d.tagline, poster: d.poster_path, backdrop: d.backdrop_path, rating: d.vote_average, votes: d.vote_count, year: (d.release_date || "").slice(0, 4), runtime: d.runtime, genres: (d.genres || []).map(g => g.name), cast: castOf(d), director: ((d.credits || {}).crew || []).filter(c => c.job === "Director").map(c => c.name).join(", ") };
-  return { id: d.id, title: d.name, overview: d.overview, tagline: d.tagline, poster: d.poster_path, backdrop: d.backdrop_path, rating: d.vote_average, votes: d.vote_count, year: (d.first_air_date || "").slice(0, 4), runtime: (d.episode_run_time || [])[0], genres: (d.genres || []).map(g => g.name), cast: castOf(d), director: (d.created_by || []).map(c => c.name).join(", "), seasons: d.number_of_seasons };
+  if (type === "movie") return { id: d.id, title: d.title, overview: d.overview, tagline: d.tagline, poster: d.poster_path, backdrop: d.backdrop_path, rating: d.vote_average, votes: d.vote_count, year: (d.release_date || "").slice(0, 4), runtime: d.runtime, genres: (d.genres || []).map(g => g.name), cast: castOf(d), director: ((d.credits || {}).crew || []).filter(c => c.job === "Director").map(c => c.name).join(", "), dirs: dirsOf(d, "movie"), v: 3 };
+  return { id: d.id, title: d.name, overview: d.overview, tagline: d.tagline, poster: d.poster_path, backdrop: d.backdrop_path, rating: d.vote_average, votes: d.vote_count, year: (d.first_air_date || "").slice(0, 4), runtime: (d.episode_run_time || [])[0], genres: (d.genres || []).map(g => g.name), cast: castOf(d), director: (d.created_by || []).map(c => c.name).join(", "), dirs: dirsOf(d, "tv"), v: 3, seasons: d.number_of_seasons };
 }
+const metaKey = x => `meta2:${x.kind === "series" ? "tv" : "movie"}:${x.tmdb || x.title + "|" + x.year}:${getLang()}`;
 function ensureMeta(item){
   if (item.pers) return Promise.resolve(null);
   if (item.meta !== undefined) return Promise.resolve(item.meta);
   if (item._mp) return item._mp;
   if (!getKey() || keyBad) return Promise.resolve(null);
   const type = item.kind === "series" ? "tv" : "movie";
-  const ck = `meta2:${type}:${item.tmdb || item.title + "|" + item.year}:${getLang()}`;
+  const ck = metaKey(item);
   item._mp = (async () => {
     try {
       let m = await idbGet(ck);
@@ -1304,7 +1335,7 @@ function castHTML(m){
   return `<h2>Reparto</h2><div class="pills">${m.cast.map(c => `<a class="pill" href="https://www.themoviedb.org/person/${c.id}" data-person="${c.id}" data-name="${esc(c.n)}" data-photo="${esc(c.p || "")}" title="Ver sus películas en tu biblioteca (Ctrl+clic: abrir en TheMovieDB)"><span class="av">${c.p ? `<img alt="" loading="lazy" src="${IMG}w185${c.p}">` : esc((c.n || "?")[0])}</span><span class="tx"><b>${esc(c.n)}</b><span>${esc(c.c || "")}</span></span></a>`).join("")}</div>`;
 }
 async function ensurePerson(id){
-  const ck = `person3:${id}:${getLang()}`;
+  const ck = `person4:${id}:${getLang()}`;
   let d = await idbGet(ck);
   if (!d) {
     const r = await limit(() => tmdb("/person/" + id, { append_to_response: "combined_credits" }));
@@ -1317,6 +1348,11 @@ async function ensurePerson(id){
       if (/\b(self|themselves|himself|herself)\b/i.test(c.character || "")) continue;
       seen.add(k);
       works.push({ t: c.media_type, id: c.id, ti: c.title || c.name || "", po: c.poster_path || "", bd: c.backdrop_path || "", y: ((c.release_date || c.first_air_date || "") + "").slice(0, 4), ch: c.character || "" });
+    }
+    for (const c of (r.combined_credits && r.combined_credits.crew) || []) {
+      if (c.job !== "Director" || (c.media_type !== "movie" && c.media_type !== "tv")) continue;
+      const k = c.media_type + c.id; if (seen.has(k)) continue; seen.add(k);
+      works.push({ t: c.media_type, id: c.id, ti: c.title || c.name || "", po: c.poster_path || "", bd: c.backdrop_path || "", y: ((c.release_date || c.first_air_date || "") + "").slice(0, 4), ch: "Director" });
     }
     d = { id: r.id, name: r.name, bio: r.biography, born: r.birthday, place: r.place_of_birth, photo: r.profile_path, works };
     await idbSet(ck, d);
@@ -1754,7 +1790,7 @@ $("#settings").addEventListener("click", e => { if (e.target.id === "settings") 
 function toast(m){ const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 3500); }
 
 /* ---------- Versión y actualización ---------- */
-const APP_VERSION = "2026-12-03 a6";
+const APP_VERSION = "2026-12-04 a7";
 async function checkUpdate(msgEl){
   const say = t => { if (msgEl) msgEl.textContent = t; };
   try {
@@ -2132,7 +2168,7 @@ function pedSave(){
    gana a uno con datos; se fusiona campo a campo por fecha de edición; solo se escribe si hay algo distinto de lo que ya
    hay en el archivo; antes de sobrescribir se guarda la versión anterior en _personal-datos.prev.json. */
 const SYNCFILE = "_personal-datos.json", PREVFILE = "_personal-datos.prev.json";
-const FI = ["title", "year", "rating", "runtime", "tagline", "genres", "overview", "poster", "backdrop", "backdrops", "cast"], FA = ["name", "photo", "bio", "backdrops", "babe"], BGMAX = 10;
+const FI = ["title", "year", "rating", "runtime", "tagline", "genres", "overview", "poster", "backdrop", "backdrops", "cast"], FA = ["name", "photo", "bio", "backdrops", "babe", "gender"], BGMAX = 10;
 const bgList = ed => ed && ((ed.backdrops && ed.backdrops.length) ? ed.backdrops : ed.backdrop ? [ed.backdrop] : []) || [];
 let PSYNC = "", PSYNCING = false, PSYNCED = false, PSYNCDIR = false, PDRAFT0 = null, ADRAFT0 = null;
 const hk = s => s.id === "syncdir" ? "syncdir" : "src:" + s.id;
@@ -2366,7 +2402,7 @@ main.addEventListener("click", async e => {
   if (a === "unpickdir") { await idbDelP("syncdir"); PSYNCDIR = false; PSYNC = "Carpeta de sincronización quitada."; render(); return; }
   if (a === "alist") { PLIST = true; return render(); }
   if (a === "alistback") { PLIST = false; return render(); }
-  if (a === "aedit") { const t = stack[stack.length - 1], a0 = actorIdx().get(t.key); PAED = { key: t.key }; ADRAFT = { name: a0 ? a0.name : t.key, photo: a0 ? a0.photo : "", bio: a0 ? a0.bio || "" : "", backdrops: a0 ? (a0.backdrops || []).slice() : [] }; ADRAFT0 = JSON.parse(JSON.stringify(ADRAFT)); return render(); }
+  if (a === "aedit") { const t = stack[stack.length - 1], a0 = actorIdx().get(t.key); PAED = { key: t.key }; ADRAFT = { name: a0 ? a0.name : t.key, photo: a0 ? a0.photo : "", bio: a0 ? a0.bio || "" : "", gender: a0 ? a0.gender || "" : "", backdrops: a0 ? (a0.backdrops || []).slice() : [] }; ADRAFT0 = JSON.parse(JSON.stringify(ADRAFT)); return render(); }
   if (a === "acancel") { PAED = ADRAFT = null; return render(); }
   if (a === "asave") return actorSave();
   if (a === "apick") return main.querySelector("input[data-afile]").click();
@@ -2441,7 +2477,7 @@ function actorIdx(){
   const m = new Map(), items = PERS ? [...PERS.movies, ...PERS.series] : [];
   const get = (k, nm) => { let a = m.get(k); if (!a) { a = { key: k, name: nm, photo: "", bio: "", backdrops: [], items: [] }; m.set(k, a); } return a; };
   for (const it of items) for (const c of (it.ed && it.ed.cast) || []) { const k = akey(c.n); if (!k) continue; const a = get(k, c.n); if (c.p && !a.photo) a.photo = c.p; if (!a.items.includes(it)) a.items.push(it); }
-  for (const [k, r] of Object.entries(PV.actors)) { const a = get(k, r.name || k); if (r.name) a.name = r.name; if (r.photo) a.photo = r.photo; a.bio = r.bio || ""; a.backdrops = r.backdrops || []; a.babe = r.babe && !r.babe.del ? r.babe : null; }
+  for (const [k, r] of Object.entries(PV.actors)) { const a = get(k, r.name || k); if (r.name) a.name = r.name; if (r.photo) a.photo = r.photo; a.bio = r.bio || ""; a.backdrops = r.backdrops || []; a.babe = r.babe && !r.babe.del ? r.babe : null; a.gender = r.gender || ""; }
   return m;
 }
 function actorPill(a){
@@ -2451,7 +2487,7 @@ function actorPill(a){
 function renderPersActors(){
   const list = [...actorIdx().values()].sort((a, b) => a.name.localeCompare(b.name, "es", { sensitivity: "base" }));
   main.innerHTML = `<button class="back" data-pa="alistback">← Volver a Personal</button><h2 style="margin-top:6px">👥 Actores de Personal <span class="cs">(${list.length})</span></h2>
-    ${list.length ? `<input id="afilter" type="search" placeholder="Buscar actor…" autocomplete="off" style="width:100%;max-width:420px;background:var(--panel2);border:1px solid #3a3d45;color:var(--text);padding:9px 12px;border-radius:6px;font:inherit"><div class="pills">${list.map(actorPill).join("")}</div>` : '<p class="cs">Todavía no hay actores. Se añaden al editar una película o serie.</p>'}`;
+    ${list.length ? `<input id="afilter" type="search" placeholder="Buscar actor…" autocomplete="off" style="width:100%;max-width:420px;background:var(--panel2);border:1px solid #3a3d45;color:var(--text);padding:9px 12px;border-radius:6px;font:inherit">${[["f", "Actrices"], ["m", "Actores"], ["", "Sin clasificar"]].map(([g, t]) => { const l = list.filter(x => (x.gender || "") === g); return l.length ? `<h2 class="fsec">${t} <span class="cs">(${l.length})</span></h2><div class="pills">${l.map(actorPill).join("")}</div>` : ""; }).join("")}` : '<p class="cs">Todavía no hay actores. Se añaden al editar una película o serie.</p>'}`;
 }
 /* ---- datos de Babepedia: se pegan como texto (Ctrl+A, Ctrl+C en su página) y se extraen aquí, sin internet ---- */
 let PBP = false;
@@ -2549,20 +2585,21 @@ function renderActorEdit(){
     <input type="text" placeholder="…o pega aquí su dirección (https://…)" data-aurl="1" value="${/^https?:/i.test(v) ? esc(v) : ""}" autocomplete="off" autocapitalize="off">
     <button class="btn ghost" data-pa="armimg">Quitar</button></div></div></div>
     ${bgGallery(d.backdrops || [], "a")}
+    <label>Tipo<select id="a_gender"><option value="">Sin clasificar</option><option value="m"${d.gender === "m" ? " selected" : ""}>Actor</option><option value="f"${d.gender === "f" ? " selected" : ""}>Actriz</option></select></label>
     <label>Biografía o notas<textarea id="a_bio" rows="7">${esc(d.bio)}</textarea></label>
     <div class="btns"><button class="btn" data-pa="asave">💾 Guardar</button><button class="btn ghost" data-pa="acancel">Cancelar</button></div></div>`;
 }
-function actorRead(){ ADRAFT.name = ($("#a_name") || {}).value || ADRAFT.name; ADRAFT.bio = ($("#a_bio") || {}).value || ""; }
+function actorRead(){ ADRAFT.gender = ($("#a_gender") || { value: ADRAFT.gender || "" }).value; ADRAFT.name = ($("#a_name") || {}).value || ADRAFT.name; ADRAFT.bio = ($("#a_bio") || {}).value || ""; }
 function actorSave(){
   actorRead(); const d = ADRAFT, oldKey = PAED.key;
   const name = d.name.trim() || oldKey, nk = akey(name);
   const idx = actorIdx(), target = nk !== oldKey ? idx.get(nk) : null, ex = PV.actors[nk] || {};
   const oldA = PV.actors[oldKey] || {}, now = Date.now(), d0 = ADRAFT0 || {};
   const rec = { ...oldA, _f: { ...(oldA._f || {}) } };
-  const nv = { name, photo: imgOk(d.photo) ? d.photo : "", bio: d.bio.trim(), backdrops: (d.backdrops || []).filter(imgOk).slice(0, BGMAX) };
+  const nv = { name, gender: d.gender || "", photo: imgOk(d.photo) ? d.photo : "", bio: d.bio.trim(), backdrops: (d.backdrops || []).filter(imgOk).slice(0, BGMAX) };
   for (const f of FA) { if (f === "babe") continue; const cmp = x => f === "backdrops" ? JSON.stringify(x || []) : String(x == null ? "" : x).trim(); if (cmp(d[f]) !== cmp(d0[f]) || (f === "name" && nk !== oldKey)) { rec[f] = nv[f]; rec._f[f] = now; } else if (!(f in rec)) rec[f] = f === "name" ? name : f === "backdrops" ? [] : ""; }
   rec._t = now;
-  if (target) { rec.photo = rec.photo || ex.photo || target.photo || ""; rec.bio = rec.bio || ex.bio || ""; if (!(rec.backdrops || []).length) rec.backdrops = ex.backdrops || target.backdrops || []; }
+  if (target) { rec.photo = rec.photo || ex.photo || target.photo || ""; rec.bio = rec.bio || ex.bio || ""; rec.gender = rec.gender || ex.gender || ""; if (!(rec.backdrops || []).length) rec.backdrops = ex.backdrops || target.backdrops || []; }
   for (const it of Object.values(PV.items)) if (it.cast) {
     let hit = false; for (const c of it.cast) if (akey(c.n) === oldKey) { c.n = name; hit = true; }
     if (hit) { it._t = Date.now(); it._f = { ...(it._f || {}), cast: Date.now() }; const seen = new Map(); it.cast = it.cast.filter(c => { const k = akey(c.n), p = seen.get(k); if (p) { if (!p.p && c.p) p.p = c.p; if (!p.r && c.r) p.r = c.r; return false; } seen.set(k, c); return true; }); }
