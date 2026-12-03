@@ -77,6 +77,7 @@ h2{font-size:20px;margin:26px 0 12px}
 .meta{color:var(--muted);margin-bottom:16px}
 .back{background:none;border:0;color:var(--muted);padding:0;margin-bottom:6px}
 .back:hover{color:var(--text)}
+.back+.back{margin-left:20px}
 .seasons{display:flex;gap:6px;flex-wrap:wrap;margin:18px 0 10px}
 .seasons button{background:var(--panel2);border:0;color:var(--text);padding:6px 14px;border-radius:16px}
 .seasons button.on{background:var(--accent)}
@@ -217,6 +218,10 @@ a.btn{text-decoration:none;display:inline-block}
 label.btn{display:inline-block;text-align:center}
 input[type=file].nfile{display:block;width:100%;max-width:100%;color:var(--text);background:var(--panel2);border:1px solid #3a3d45;border-radius:6px;padding:8px;font:inherit}
 input[type=file].nfile::file-selector-button{background:var(--accent);color:#fff;border:0;border-radius:6px;padding:8px 14px;margin-right:10px;font:inherit;font-weight:600}
+.bgl{display:flex;flex-wrap:wrap;gap:10px;margin:8px 0}
+.bgt{width:150px}.bgt img{width:150px;height:84px;object-fit:cover;border-radius:6px;display:block;background:#15171b}
+.bgb{display:flex;gap:4px;margin-top:4px}.bgb .btn{padding:4px 10px}
+.bgurl{display:flex;gap:8px}.bgurl input{flex:1;margin:0!important}
 button.pill{font:inherit;text-align:left;cursor:pointer}
 .hero2 .ov{white-space:pre-line}
 </style>
@@ -1196,6 +1201,7 @@ function renderExt(x, keep){
   if (pr.meta === undefined && !pr._mp) ensureMeta(pr).then(() => { pr._err = !pr.meta && pr.meta !== null; if (stack[stack.length - 1] === x) renderExt(x, true); });
 }
 const slHTML = paths => `<div class="sl" data-imgs="${esc((paths || []).join(","))}"></div>`;
+const srcOf = p => /^(data:|https?:)/i.test(p) ? p : IMG + "w1280" + p;
 function mountSliders(root){
   root.querySelectorAll(".sl").forEach(el => {
     if (el._sl) return;
@@ -1210,8 +1216,8 @@ function mountSliders(root){
       if (!d) {
         d = S.slides[path] = document.createElement("div"); d.className = "sd"; el.appendChild(d);
         const im = new Image();
-        im.onload = () => { d.style.backgroundImage = `url(${IMG}w1280${path})`; d.dataset.ok = "1"; if (S.cur === path) d.classList.add("on"); };
-        im.src = IMG + "w1280" + path;
+        im.onload = () => { d.style.backgroundImage = `url("${srcOf(path)}")`; d.dataset.ok = "1"; if (S.cur === path) d.classList.add("on"); };
+        im.src = srcOf(path);
       }
       for (const k in S.slides) if (k !== path) S.slides[k].classList.remove("on");
       if (d.dataset.ok) d.classList.add("on");
@@ -1229,7 +1235,7 @@ function mountSliders(root){
     host.addEventListener("mouseenter", () => S.paused = true);
     host.addEventListener("mouseleave", () => S.paused = false);
     S.timer = setInterval(() => { if (!el.isConnected) return clearInterval(S.timer); if (!S.paused && !document.hidden && S.list.length > 1) S.show(S.i + 1); }, 6500);
-    S.add((el.dataset.imgs || "").split(",").filter(Boolean));
+    S.add(el._imgs || (el.dataset.imgs || "").split(",").filter(Boolean));
   });
 }
 async function ensureImages(item){
@@ -1492,7 +1498,7 @@ $("#settings").addEventListener("click", e => { if (e.target.id === "settings") 
 function toast(m){ const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 3500); }
 
 /* ---------- Versión y actualización ---------- */
-const APP_VERSION = "2026-12-03 m";
+const APP_VERSION = "2026-12-03 o";
 async function checkUpdate(msgEl){
   const say = t => { if (msgEl) msgEl.textContent = t; };
   try {
@@ -1766,9 +1772,9 @@ function renderPersDetail(item, keep){
   }
   const p = !series ? progOf(item.entry.path) : null;
   const bits = [pY(item), ed.runtime ? ed.runtime + " min" : "", series ? seasons.length + " temporada" + (seasons.length > 1 ? "s" : "") + " · " + item.eps.length + " episodios" : ""].filter(Boolean).join(" · ");
-  const bg = ed.backdrop ? `<div class="pbg" style="background-image:url('${esc(ed.backdrop)}')"></div>` : "";
+  const bgs = bgList(ed), bg = bgs.length ? slHTML([]) : "";
   const hue0 = hue(pT(item));
-  let h = `<button class="back" id="back">← Volver</button>
+  let h = `<button class="back" id="back">← Volver</button><button class="back" data-pa="phome">🏠 Inicio de Personal</button>
     <div class="hero2" style="background:linear-gradient(140deg,hsl(${hue0} 35% 22%),#101114)">${bg}<div class="detail"><div class="poster">${persPoster(item)}</div><div class="info">
     <h1>${esc(pT(item))}</h1>${ed.tagline ? `<div class="tag">${esc(ed.tagline)}</div>` : ""}
     <div class="meta">${esc(bits)}${ed.rating ? ` · <span class="rate">★ ${(+ed.rating).toFixed(1)}</span>` : ""}</div>
@@ -1790,22 +1796,24 @@ function renderPersDetail(item, keep){
   h += `<p class="cs" style="margin-top:20px">🔒 Ficha de Personal: datos puestos a mano, sin consultar TheMovieDB.</p><p class="cs" id="psyncline">${esc(PSYNC)}</p>`;
   main.innerHTML = h;
   $("#back").onclick = () => { stack.pop(); render(); };
+  const slEl = main.querySelector(".hero2 .sl"); if (slEl) slEl._imgs = bgs;
+  mountSliders(main);
   persHydrate();
   if (!keep) scrollTo(0, 0);
 }
 /* ---- editor manual ---- */
 const imgOk = u => /^(data:image\/|https?:\/\/)/i.test(u || "");
-function readImg(file, maxW){
+function readImg(file, maxW, q = .86){
   return new Promise((res, rej) => {
     const fr = new FileReader();
-    fr.onload = () => { const im = new Image(); im.onload = () => { const k = Math.min(1, maxW / im.width), c = document.createElement("canvas"); c.width = Math.max(1, Math.round(im.width * k)); c.height = Math.max(1, Math.round(im.height * k)); c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); res(c.toDataURL("image/jpeg", .86)); }; im.onerror = () => rej(new Error("imagen")); im.src = fr.result; };
+    fr.onload = () => { const im = new Image(); im.onload = () => { const k = Math.min(1, maxW / im.width), c = document.createElement("canvas"); c.width = Math.max(1, Math.round(im.width * k)); c.height = Math.max(1, Math.round(im.height * k)); c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); res(c.toDataURL("image/jpeg", q)); }; im.onerror = () => rej(new Error("imagen")); im.src = fr.result; };
     fr.onerror = () => rej(fr.error); fr.readAsDataURL(file);
   });
 }
 function startEdit(it){
   const ed = it.ed || {};
   PEDITING = it;
-  PDRAFT = { title: ed.title || it.title, year: ed.year || it.year || "", rating: ed.rating || "", runtime: ed.runtime || "", tagline: ed.tagline || "", genres: (ed.genres || []).join(", "), overview: ed.overview || "", poster: ed.poster || "", backdrop: ed.backdrop || "", cast: (ed.cast || []).map(c => ({ n: c.n, r: c.r || "", p: c.p || "" })) };
+  PDRAFT = { title: ed.title || it.title, year: ed.year || it.year || "", rating: ed.rating || "", runtime: ed.runtime || "", tagline: ed.tagline || "", genres: (ed.genres || []).join(", "), overview: ed.overview || "", poster: ed.poster || "", backdrop: ed.backdrop || "", backdrops: bgList(ed).slice(), cast: (ed.cast || []).map(c => ({ n: c.n, r: c.r || "", p: c.p || "" })) };
   PDRAFT0 = JSON.parse(JSON.stringify(PDRAFT)); renderPersEdit(); scrollTo(0, 0);
 }
 function imgField(name, label, hint){
@@ -1814,6 +1822,14 @@ function imgField(name, label, hint){
     <input type="file" accept="image/*" class="nfile" data-file="${name}">
     <input type="text" placeholder="…o pega aquí su dirección (https://…)" data-url="${name}" value="${/^https?:/i.test(v) ? esc(v) : ""}" autocomplete="off" autocapitalize="off">
     <button class="btn ghost" data-pa="rmimg" data-f="${name}">Quitar</button><span class="cs">${hint}</span></div></div></div>`;
+}
+function bgGallery(list, ctx){
+  return `<div class="imgf"><div style="margin-top:14px;color:#ccd0d8">Imágenes de fondo (pasan solas como un carrusel) · <b>${list.length} de ${BGMAX}</b></div>
+    <div class="bgl">${list.map((u, i) => `<div class="bgt"><img alt="" src="${esc(u)}"><div class="bgb"><button class="btn ghost" data-pa="bgl" data-c="${ctx}" data-i="${i}" ${i ? "" : "disabled"}>◀</button><button class="btn ghost" data-pa="bgr" data-c="${ctx}" data-i="${i}" ${i < list.length - 1 ? "" : "disabled"}>▶</button><button class="btn ghost" data-pa="bgx" data-c="${ctx}" data-i="${i}">✕</button></div></div>`).join("")}</div>
+    ${list.length < BGMAX ? `<div style="margin:8px 0"><input type="file" accept="image/*" multiple class="nfile" data-bgfiles="${ctx}"></div>
+    <div class="bgurl"><input type="text" placeholder="…o pega la dirección de una imagen (https://…)" data-bgurl="${ctx}" autocomplete="off" autocapitalize="off"><button class="btn ghost" data-pa="bgurl" data-c="${ctx}">Añadir</button></div>`
+      : `<p class="cs">Has llegado al límite de ${BGMAX}. Borra alguna para añadir otra.</p>`}
+    <p class="cs">Cada imagen se reduce sola (1280 px) para que ocupe poco. Con 10 fondos una ficha puede pesar unos 2 MB.</p></div>`;
 }
 function castRows(){
   return PDRAFT.cast.map((c, i) => `<div class="crow" data-ci="${i}"><div class="av">${c.p ? `<img alt="" src="${esc(c.p)}">` : "👤"}</div><div class="cmid">
@@ -1832,7 +1848,7 @@ function renderPersEdit(){
     <label>Géneros o etiquetas, separados por comas<input type="text" id="e_genres" value="${esc(d.genres)}" placeholder="Drama, Familia, Vacaciones 2019"></label>
     <label>Sinopsis<textarea id="e_overview" rows="6">${esc(d.overview)}</textarea></label>
     ${imgField("poster", "Carátula (imagen vertical)", "Se reduce sola para ocupar poco.")}
-    ${imgField("backdrop", "Imagen de fondo (horizontal)", "Sale detrás de la ficha.")}
+    ${bgGallery(d.backdrops || [], "p")}
     <h3 style="margin:22px 0 4px">Reparto</h3><div id="e_cast">${castRows()}</div><button class="btn ghost" data-pa="addActor">+ Añadir actor</button>
     <div class="btns" style="margin-top:22px"><button class="btn" data-pa="save">💾 Guardar</button><button class="btn ghost" data-pa="cancel">Cancelar</button></div></div>`;
 }
@@ -1843,13 +1859,14 @@ function pedRead(){
 }
 function pedSave(){
   pedRead(); const d = PDRAFT, d0 = PDRAFT0 || {}, it = PEDITING, old = it.ed || {}, now = Date.now();
-  const val = { title: d.title.trim(), year: d.year.trim(), rating: Math.min(10, Math.max(0, parseFloat(d.rating) || 0)), runtime: parseInt(d.runtime) || 0, tagline: d.tagline.trim(), genres: d.genres.split(",").map(x => x.trim()).filter(Boolean), overview: d.overview.trim(), poster: imgOk(d.poster) ? d.poster : "", backdrop: imgOk(d.backdrop) ? d.backdrop : "", cast: d.cast.filter(c => c.n.trim()).map(c => ({ n: c.n.trim(), r: c.r.trim(), p: imgOk(c.p) ? c.p : "" })) };
-  const raw = (o, f) => f === "cast" ? JSON.stringify(o.cast || []) : String(o[f] == null ? "" : o[f]);
+  const val = { title: d.title.trim(), year: d.year.trim(), rating: Math.min(10, Math.max(0, parseFloat(d.rating) || 0)), runtime: parseInt(d.runtime) || 0, tagline: d.tagline.trim(), genres: d.genres.split(",").map(x => x.trim()).filter(Boolean), overview: d.overview.trim(), poster: imgOk(d.poster) ? d.poster : "", backdrop: imgOk(d.backdrop) ? d.backdrop : "", backdrops: (d.backdrops || []).filter(imgOk).slice(0, BGMAX), cast: d.cast.filter(c => c.n.trim()).map(c => ({ n: c.n.trim(), r: c.r.trim(), p: imgOk(c.p) ? c.p : "" })) };
+  const raw = (o, f) => f === "cast" || f === "backdrops" ? JSON.stringify(o[f] || []) : String(o[f] == null ? "" : o[f]);
   const out = { ...old }; out._f = { ...(old._f || {}) }; let any = false;
   for (const f of FI) {
     if (raw(d, f) !== raw(d0, f)) { out[f] = val[f]; out._f[f] = now; any = true; }
-    else if (!(f in out)) out[f] = f === "genres" || f === "cast" ? [] : f === "rating" || f === "runtime" ? 0 : "";
+    else if (!(f in out)) out[f] = f === "genres" || f === "cast" || f === "backdrops" ? [] : f === "rating" || f === "runtime" ? 0 : "";
   }
+  if (raw(d, "backdrops") !== raw(d0, "backdrops")) { out.backdrop = val.backdrops[0] || ""; out._f.backdrop = now; }
   if (any) { out._t = now; PV.items[it.pkey] = out; it.ed = out; pvSaveNow(); pvSync({ gesture: true }); }
   PEDITING = PDRAFT = PDRAFT0 = null; render(); toast(any ? "Guardado." : "Sin cambios.");
 }
@@ -1858,7 +1875,8 @@ function pedSave(){
    gana a uno con datos; se fusiona campo a campo por fecha de edición; solo se escribe si hay algo distinto de lo que ya
    hay en el archivo; antes de sobrescribir se guarda la versión anterior en _personal-datos.prev.json. */
 const SYNCFILE = "_personal-datos.json", PREVFILE = "_personal-datos.prev.json";
-const FI = ["title", "year", "rating", "runtime", "tagline", "genres", "overview", "poster", "backdrop", "cast"], FA = ["name", "photo", "bio"];
+const FI = ["title", "year", "rating", "runtime", "tagline", "genres", "overview", "poster", "backdrop", "backdrops", "cast"], FA = ["name", "photo", "bio", "backdrops"], BGMAX = 10;
+const bgList = ed => ed && ((ed.backdrops && ed.backdrops.length) ? ed.backdrops : ed.backdrop ? [ed.backdrop] : []) || [];
 let PSYNC = "", PSYNCING = false, PSYNCED = false, PSYNCDIR = false, PDRAFT0 = null, ADRAFT0 = null;
 const hk = s => s.id === "syncdir" ? "syncdir" : "src:" + s.id;
 const stab = o => JSON.stringify(o, (k, v) => k === "_t" || k === "_f" ? undefined : v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)) : v);
@@ -2020,6 +2038,7 @@ function renderPersManage(){
       <select data-psk="${x.id}"><option value="auto" ${x.kind === "auto" ? "selected" : ""}>Detectar solo</option><option value="movies" ${x.kind === "movies" ? "selected" : ""}>Películas</option><option value="series" ${x.kind === "series" ? "selected" : ""}>Series</option></select>
       <button class="btn ghost" data-pa="rmsrc" data-id="${x.id}">Quitar</button></div>`).join("") : '<p class="cs">Ninguna todavía.</p>'}
     <div class="btns"><button class="btn" data-pa="addsrc">+ Añadir carpeta a Personal</button></div>
+    <p class="cs">Tamaño de los datos de Personal: <b>${(JSON.stringify(PV).length / 1048576).toFixed(1)} MB</b>${JSON.stringify(PV).length > 15 * 1048576 ? " — ⚠ ya es mucho: la sincronización irá lenta. Usa menos fondos o pega direcciones web en vez de subir imágenes." : ""}</p>
     <h3 style="margin-top:26px">Sincronizar PC ↔ iPad</h3>
     <p class="cs">Personal guarda tus ediciones, cifradas con tu contraseña, en un archivo dentro de tu propia carpeta de Personal (<code>_personal-datos.json</code>). Como esa carpeta está en tu Dropbox, el otro dispositivo lo lee solo: al abrir Personal o con «🔄 Sincronizar». Gana siempre la edición más reciente de cada ficha. El archivo no sale como película y las dos contraseñas deben ser la misma.</p>
     <p class="cs"><b>PC:</b> la primera vez que guardes una ficha, el navegador te pedirá permiso para escribir en esa carpeta: acepta. <b>iPad:</b> por defecto solo lee. Para que sus cambios también viajen, en dropbox.com/developers/apps → tu app → Permissions marca <code>files.content.write</code> → Submit; después, en ⚙ Ajustes, «Desconectar Dropbox» y vuelve a conectarlo.</p>
@@ -2040,7 +2059,22 @@ const pmMsg = t => { const e = $("#pmmsg"); if (e) e.textContent = t; };
 main.addEventListener("click", async e => {
   const b = e.target.closest("[data-pa]"); if (!b || !PV) return;
   const a = b.dataset.pa;
+  if (a === "bgl" || a === "bgr" || a === "bgx" || a === "bgurl") {
+    const ctx = b.dataset.c, D = ctx === "p" ? PDRAFT : ADRAFT; if (!D) return;
+    if (ctx === "p") pedRead(); else actorRead();
+    D.backdrops = D.backdrops || []; const i = +b.dataset.i, L = D.backdrops;
+    if (a === "bgx") L.splice(i, 1);
+    else if (a === "bgl" && i > 0) [L[i - 1], L[i]] = [L[i], L[i - 1]];
+    else if (a === "bgr" && i < L.length - 1) [L[i + 1], L[i]] = [L[i], L[i + 1]];
+    else if (a === "bgurl") {
+      const u = (main.querySelector(`input[data-bgurl="${ctx}"]`) || {}).value.trim();
+      if (!/^https?:\/\//i.test(u)) return toast("La dirección debe empezar por http:// o https://");
+      if (L.length >= BGMAX) return toast("Límite de " + BGMAX + " fondos."); L.push(u);
+    }
+    if (ctx === "p") renderPersEdit(); else render(); return;
+  }
   if (a === "lock") return pvLock("Personal bloqueado.");
+  if (a === "phome") { stack = []; PMAN = false; PLIST = false; PFILTER = ""; PEDITING = PDRAFT = PAED = ADRAFT = null; render(); scrollTo(0, 0); return; }
   if (a === "man") { PMAN = true; return render(); }
   if (a === "back") { PMAN = false; return render(); }
   if (a === "rescan") { PERS = null; return render(); }
@@ -2056,7 +2090,7 @@ main.addEventListener("click", async e => {
   if (a === "unpickdir") { await idbDelP("syncdir"); PSYNCDIR = false; PSYNC = "Carpeta de sincronización quitada."; render(); return; }
   if (a === "alist") { PLIST = true; return render(); }
   if (a === "alistback") { PLIST = false; return render(); }
-  if (a === "aedit") { const t = stack[stack.length - 1], a0 = actorIdx().get(t.key); PAED = { key: t.key }; ADRAFT = { name: a0 ? a0.name : t.key, photo: a0 ? a0.photo : "", bio: a0 ? a0.bio || "" : "" }; ADRAFT0 = { ...ADRAFT }; return render(); }
+  if (a === "aedit") { const t = stack[stack.length - 1], a0 = actorIdx().get(t.key); PAED = { key: t.key }; ADRAFT = { name: a0 ? a0.name : t.key, photo: a0 ? a0.photo : "", bio: a0 ? a0.bio || "" : "", backdrops: a0 ? (a0.backdrops || []).slice() : [] }; ADRAFT0 = JSON.parse(JSON.stringify(ADRAFT)); return render(); }
   if (a === "acancel") { PAED = ADRAFT = null; return render(); }
   if (a === "asave") return actorSave();
   if (a === "apick") return main.querySelector("input[data-afile]").click();
@@ -2103,6 +2137,16 @@ main.addEventListener("change", async e => {
   }
   if (t.dataset.afile != null && ADRAFT) { try { actorRead(); ADRAFT.photo = await readImg(t.files[0], 360); render(); } catch(err) { toast("No pude leer esa imagen."); } return; }
   if (t.dataset.aurl != null && ADRAFT) { actorRead(); const u = t.value.trim(); if (u && !/^https?:\/\//i.test(u)) { toast("La dirección debe empezar por http:// o https://"); return; } ADRAFT.photo = u; render(); return; }
+  if (t.dataset.bgfiles) {
+    const ctx = t.dataset.bgfiles, D = ctx === "p" ? PDRAFT : ADRAFT; if (!D) return;
+    try {
+      if (ctx === "p") pedRead(); else actorRead();
+      D.backdrops = D.backdrops || []; const room = BGMAX - D.backdrops.length, all = [...t.files], files = all.slice(0, room);
+      for (const f of files) D.backdrops.push(await readImg(f, 1280, .72));
+      if (all.length > room) toast("Solo cabían " + room + " más: el límite es " + BGMAX + " fondos.");
+    } catch(err) { toast("No pude leer alguna imagen."); }
+    if (ctx === "p") renderPersEdit(); else render(); return;
+  }
   if (!PDRAFT) return;
   try {
     if (t.dataset.file) { pedRead(); PDRAFT[t.dataset.file] = await readImg(t.files[0], t.dataset.file === "backdrop" ? 1400 : 520); renderPersEdit(); return; }
@@ -2119,9 +2163,9 @@ const akey = n => norm(n || "").replace(/\s+/g, " ").trim();
 const aphoto = n => ((PV && PV.actors[akey(n)]) || {}).photo || "";
 function actorIdx(){
   const m = new Map(), items = PERS ? [...PERS.movies, ...PERS.series] : [];
-  const get = (k, nm) => { let a = m.get(k); if (!a) { a = { key: k, name: nm, photo: "", bio: "", items: [] }; m.set(k, a); } return a; };
+  const get = (k, nm) => { let a = m.get(k); if (!a) { a = { key: k, name: nm, photo: "", bio: "", backdrops: [], items: [] }; m.set(k, a); } return a; };
   for (const it of items) for (const c of (it.ed && it.ed.cast) || []) { const k = akey(c.n); if (!k) continue; const a = get(k, c.n); if (c.p && !a.photo) a.photo = c.p; if (!a.items.includes(it)) a.items.push(it); }
-  for (const [k, r] of Object.entries(PV.actors)) { const a = get(k, r.name || k); if (r.name) a.name = r.name; if (r.photo) a.photo = r.photo; a.bio = r.bio || ""; }
+  for (const [k, r] of Object.entries(PV.actors)) { const a = get(k, r.name || k); if (r.name) a.name = r.name; if (r.photo) a.photo = r.photo; a.bio = r.bio || ""; a.backdrops = r.backdrops || []; }
   return m;
 }
 function actorPill(a){
@@ -2137,13 +2181,15 @@ function renderPersActor(item, keep){
   const a = actorIdx().get(item.key) || { key: item.key, name: item.key, photo: "", bio: "", items: [] };
   if (PAED && PAED.key === item.key) return renderActorEdit();
   const n = a.items.length;
-  main.innerHTML = `<button class="back" id="back">← Volver</button>
-    <div class="hero2" style="background:linear-gradient(140deg,hsl(${hue(a.name)} 35% 22%),#101114)"><div class="detail"><div class="poster">${a.photo ? `<img alt="" src="${esc(a.photo)}">` : placeholder(a.name, "")}</div><div class="info">
+  main.innerHTML = `<button class="back" id="back">← Volver</button><button class="back" data-pa="phome">🏠 Inicio de Personal</button>
+    <div class="hero2" style="background:linear-gradient(140deg,hsl(${hue(a.name)} 35% 22%),#101114)">${(a.backdrops || []).length ? slHTML([]) : ""}<div class="detail"><div class="poster">${a.photo ? `<img alt="" src="${esc(a.photo)}">` : placeholder(a.name, "")}</div><div class="info">
     <h1>${esc(a.name)}</h1><div class="meta">${n} título${n === 1 ? "" : "s"} en Personal</div>
     ${a.bio ? `<div class="ov">${esc(a.bio)}</div>` : '<p class="cs">Sin biografía ni notas todavía. Pulsa «✏ Editar actor» para escribirlas.</p>'}
     <button class="btn ghost" data-pa="aedit">✏ Editar actor</button></div></div></div>
     <h2>Títulos <span class="cs">(${n})</span></h2>${n ? `<div class="grid">${a.items.map(persCard).join("")}</div>` : '<p class="cs">Ninguno por ahora.</p>'}`;
   $("#back").onclick = () => { stack.pop(); render(); };
+  const slA = main.querySelector(".hero2 .sl"); if (slA) slA._imgs = a.backdrops || [];
+  mountSliders(main);
   persHydrate(); if (!keep) scrollTo(0, 0);
 }
 function renderActorEdit(){
@@ -2155,6 +2201,7 @@ function renderActorEdit(){
     <input type="file" accept="image/*" class="nfile" data-afile="1">
     <input type="text" placeholder="…o pega aquí su dirección (https://…)" data-aurl="1" value="${/^https?:/i.test(v) ? esc(v) : ""}" autocomplete="off" autocapitalize="off">
     <button class="btn ghost" data-pa="armimg">Quitar</button></div></div></div>
+    ${bgGallery(d.backdrops || [], "a")}
     <label>Biografía o notas<textarea id="a_bio" rows="7">${esc(d.bio)}</textarea></label>
     <div class="btns"><button class="btn" data-pa="asave">💾 Guardar</button><button class="btn ghost" data-pa="acancel">Cancelar</button></div></div>`;
 }
@@ -2165,10 +2212,10 @@ function actorSave(){
   const idx = actorIdx(), target = nk !== oldKey ? idx.get(nk) : null, ex = PV.actors[nk] || {};
   const oldA = PV.actors[oldKey] || {}, now = Date.now(), d0 = ADRAFT0 || {};
   const rec = { ...oldA, _f: { ...(oldA._f || {}) } };
-  const nv = { name, photo: imgOk(d.photo) ? d.photo : "", bio: d.bio.trim() };
-  for (const f of FA) { if (String(d[f] == null ? "" : d[f]).trim() !== String(d0[f] == null ? "" : d0[f]).trim() || (f === "name" && nk !== oldKey)) { rec[f] = nv[f]; rec._f[f] = now; } else if (!(f in rec)) rec[f] = f === "name" ? name : ""; }
+  const nv = { name, photo: imgOk(d.photo) ? d.photo : "", bio: d.bio.trim(), backdrops: (d.backdrops || []).filter(imgOk).slice(0, BGMAX) };
+  for (const f of FA) { const cmp = x => f === "backdrops" ? JSON.stringify(x || []) : String(x == null ? "" : x).trim(); if (cmp(d[f]) !== cmp(d0[f]) || (f === "name" && nk !== oldKey)) { rec[f] = nv[f]; rec._f[f] = now; } else if (!(f in rec)) rec[f] = f === "name" ? name : f === "backdrops" ? [] : ""; }
   rec._t = now;
-  if (target) { rec.photo = rec.photo || ex.photo || target.photo || ""; rec.bio = rec.bio || ex.bio || ""; }
+  if (target) { rec.photo = rec.photo || ex.photo || target.photo || ""; rec.bio = rec.bio || ex.bio || ""; if (!(rec.backdrops || []).length) rec.backdrops = ex.backdrops || target.backdrops || []; }
   for (const it of Object.values(PV.items)) if (it.cast) {
     let hit = false; for (const c of it.cast) if (akey(c.n) === oldKey) { c.n = name; hit = true; }
     if (hit) { it._t = Date.now(); it._f = { ...(it._f || {}), cast: Date.now() }; const seen = new Map(); it.cast = it.cast.filter(c => { const k = akey(c.n), p = seen.get(k); if (p) { if (!p.p && c.p) p.p = c.p; if (!p.r && c.r) p.r = c.r; return false; } seen.set(k, c); return true; }); }
