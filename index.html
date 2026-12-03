@@ -1492,7 +1492,7 @@ $("#settings").addEventListener("click", e => { if (e.target.id === "settings") 
 function toast(m){ const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 3500); }
 
 /* ---------- Versión y actualización ---------- */
-const APP_VERSION = "2026-12-02 l";
+const APP_VERSION = "2026-12-03 m";
 async function checkUpdate(msgEl){
   const say = t => { if (msgEl) msgEl.textContent = t; };
   try {
@@ -1806,7 +1806,7 @@ function startEdit(it){
   const ed = it.ed || {};
   PEDITING = it;
   PDRAFT = { title: ed.title || it.title, year: ed.year || it.year || "", rating: ed.rating || "", runtime: ed.runtime || "", tagline: ed.tagline || "", genres: (ed.genres || []).join(", "), overview: ed.overview || "", poster: ed.poster || "", backdrop: ed.backdrop || "", cast: (ed.cast || []).map(c => ({ n: c.n, r: c.r || "", p: c.p || "" })) };
-  renderPersEdit(); scrollTo(0, 0);
+  PDRAFT0 = JSON.parse(JSON.stringify(PDRAFT)); renderPersEdit(); scrollTo(0, 0);
 }
 function imgField(name, label, hint){
   const v = PDRAFT[name];
@@ -1842,95 +1842,141 @@ function pedRead(){
   main.querySelectorAll(".crow").forEach(r => { const c = d.cast[+r.dataset.ci]; if (!c) return; c.n = r.querySelector(".cn").value; c.r = r.querySelector(".cr").value; const u = r.querySelector(".cu").value.trim(); if (u && /^https?:\/\//i.test(u)) c.p = u; else if (!u && /^https?:/i.test(c.p)) c.p = ""; });
 }
 function pedSave(){
-  pedRead(); const d = PDRAFT, it = PEDITING;
-  const out = { title: d.title.trim() || it.title, year: d.year.trim(), rating: Math.min(10, Math.max(0, parseFloat(d.rating) || 0)), runtime: parseInt(d.runtime) || 0, tagline: d.tagline.trim(), genres: d.genres.split(",").map(x => x.trim()).filter(Boolean), _t: Date.now(), overview: d.overview.trim(), poster: imgOk(d.poster) ? d.poster : "", backdrop: imgOk(d.backdrop) ? d.backdrop : "", cast: d.cast.filter(c => c.n.trim()).map(c => ({ n: c.n.trim(), r: c.r.trim(), p: imgOk(c.p) ? c.p : "" })) };
-  PV.items[it.pkey] = out; it.ed = out; pvSaveNow(); pvSync({ gesture: true });
-  PEDITING = PDRAFT = null; render(); toast("Guardado.");
+  pedRead(); const d = PDRAFT, d0 = PDRAFT0 || {}, it = PEDITING, old = it.ed || {}, now = Date.now();
+  const val = { title: d.title.trim(), year: d.year.trim(), rating: Math.min(10, Math.max(0, parseFloat(d.rating) || 0)), runtime: parseInt(d.runtime) || 0, tagline: d.tagline.trim(), genres: d.genres.split(",").map(x => x.trim()).filter(Boolean), overview: d.overview.trim(), poster: imgOk(d.poster) ? d.poster : "", backdrop: imgOk(d.backdrop) ? d.backdrop : "", cast: d.cast.filter(c => c.n.trim()).map(c => ({ n: c.n.trim(), r: c.r.trim(), p: imgOk(c.p) ? c.p : "" })) };
+  const raw = (o, f) => f === "cast" ? JSON.stringify(o.cast || []) : String(o[f] == null ? "" : o[f]);
+  const out = { ...old }; out._f = { ...(old._f || {}) }; let any = false;
+  for (const f of FI) {
+    if (raw(d, f) !== raw(d0, f)) { out[f] = val[f]; out._f[f] = now; any = true; }
+    else if (!(f in out)) out[f] = f === "genres" || f === "cast" ? [] : f === "rating" || f === "runtime" ? 0 : "";
+  }
+  if (any) { out._t = now; PV.items[it.pkey] = out; it.ed = out; pvSaveNow(); pvSync({ gesture: true }); }
+  PEDITING = PDRAFT = PDRAFT0 = null; render(); toast(any ? "Guardado." : "Sin cambios.");
 }
-/* ---- Sincronización PC <-> iPad: un archivo cifrado dentro de la propia carpeta de Personal ---- */
-const SYNCFILE = "_personal-datos.json";
-let PSYNC = "", PSYNCING = false, PSYNCED = false, PSYNCDIR = false;
-const hk = s => s.id === "syncdir" ? "syncdir" : "src:" + s.id; const PNOWRITE = {};
-const stab = o => JSON.stringify(o, (k, v) => v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)) : v);
-const pvPayload = () => ({ v: 1, at: Date.now(), items: PV.items, actors: PV.actors, prog: PV.prog });
+/* ---- Sincronización PC <-> iPad: un archivo cifrado dentro de la propia carpeta de Personal ----
+   Reglas de seguridad: se LEE y se FUSIONA antes de escribir; si no se puede leer no se escribe; un registro vacío nunca
+   gana a uno con datos; se fusiona campo a campo por fecha de edición; solo se escribe si hay algo distinto de lo que ya
+   hay en el archivo; antes de sobrescribir se guarda la versión anterior en _personal-datos.prev.json. */
+const SYNCFILE = "_personal-datos.json", PREVFILE = "_personal-datos.prev.json";
+const FI = ["title", "year", "rating", "runtime", "tagline", "genres", "overview", "poster", "backdrop", "cast"], FA = ["name", "photo", "bio"];
+let PSYNC = "", PSYNCING = false, PSYNCED = false, PSYNCDIR = false, PDRAFT0 = null, ADRAFT0 = null;
+const hk = s => s.id === "syncdir" ? "syncdir" : "src:" + s.id;
+const stab = o => JSON.stringify(o, (k, v) => k === "_t" || k === "_f" ? undefined : v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)) : v);
+const emptyV = v => v == null || v === "" || v === 0 || (Array.isArray(v) && !v.length);
+const pvPayload = () => ({ v: 2, at: Date.now(), items: PV.items, actors: PV.actors, prog: PV.prog });
 const pvCmp = x => stab({ items: x.items || {}, actors: x.actors || {}, prog: x.prog || {} });
+const payloadEmpty = x => !Object.keys(x.items || {}).length && !Object.keys(x.actors || {}).length && !Object.keys(x.prog || {}).length;
+const hasData = x => Object.values(x.items || {}).some(r => FI.some(f => !emptyV(r[f]))) || Object.values(x.actors || {}).some(r => FA.some(f => !emptyV(r[f])));
 async function syncSeal(obj){ const salt = b64(crypto.getRandomValues(new Uint8Array(16))), key = await pvDerive(PVPW, salt, 250000); return JSON.stringify({ mbs: 1, salt, iter: 250000, ...(await pvSeal(key, obj)) }); }
 async function syncOpen(txt){
   let rec; try { rec = JSON.parse(txt); } catch(e) { throw Object.assign(new Error("formato"), { code: "fmt" }); }
   if (!rec || !rec.mbs || !rec.salt) throw Object.assign(new Error("formato"), { code: "fmt" });
   return pvOpen(await pvDerive(PVPW, rec.salt, rec.iter || 250000), rec);
 }
+/* fusión por campo; lo vacío nunca gana a lo que tiene datos; si ambos tienen datos gana la edición más reciente */
+function mergeRec(l, r, fields){
+  if (!l) return { rec: r, changed: true };
+  const out = { ...l }; out._f = { ...(l._f || {}) }; let changed = false;
+  for (const f of fields) {
+    const tl = (l._f && l._f[f]) || l._t || 0, tr = (r._f && r._f[f]) || r._t || 0, le = emptyV(l[f]), re = emptyV(r[f]);
+    let takeR = false;
+    if (le && !re) takeR = true; else if (!le && !re && stab(l[f]) !== stab(r[f])) takeR = tr > tl;
+    if (takeR) { out[f] = r[f]; out._f[f] = tr; changed = true; }
+  }
+  out._t = Math.max(l._t || 0, r._t || 0);
+  return { rec: out, changed };
+}
 function pvMerge(R){
   let ch = 0;
-  for (const [k, v] of Object.entries(R.items || {})) { const l = PV.items[k]; if (!l || (v._t || 0) > (l._t || 0)) { PV.items[k] = v; ch++; } }
-  for (const [k, v] of Object.entries(R.actors || {})) { const l = PV.actors[k]; if (!l || (v._t || 0) > (l._t || 0)) { PV.actors[k] = v; ch++; } }
+  for (const [k, v] of Object.entries(R.items || {})) { const m = mergeRec(PV.items[k], v, FI); if (m.changed) { PV.items[k] = m.rec; ch++; } }
+  for (const [k, v] of Object.entries(R.actors || {})) { const m = mergeRec(PV.actors[k], v, FA); if (m.changed) { PV.actors[k] = m.rec; ch++; } }
   for (const [k, v] of Object.entries(R.prog || {})) { const l = PV.prog[k]; if (!l || (v.at || 0) > (l.at || 0)) { PV.prog[k] = v; ch++; } }
   return ch;
+}
+function countSent(P, R){
+  let n = 0; const rr = R || {};
+  for (const sec of ["items", "actors", "prog"]) for (const [k, v] of Object.entries(P[sec] || {})) { const o = (rr[sec] || {})[k]; if (!o || stab(o) !== stab(v)) n++; }
+  return n;
 }
 async function dbxGetText(path){
   const t = await dbxAccess();
   const r = await fetch("https://content.dropboxapi.com/2/files/download", { method: "POST", headers: { Authorization: "Bearer " + t, "Dropbox-API-Arg": JSON.stringify({ path }) } });
-  if (r.status === 409) return null;
+  if (r.status === 409) return { text: null, rev: null };
   if (!r.ok) throw new Error("http" + r.status);
-  return r.text();
+  let rev = null; try { rev = JSON.parse(r.headers.get("dropbox-api-result") || "{}").rev || null; } catch(e) {}
+  return { text: await r.text(), rev };
 }
-async function dbxUploadText(path, text){
+async function dbxUploadText(path, text, rev){
   const t = await dbxAccess();
-  const r = await fetch("https://content.dropboxapi.com/2/files/upload", { method: "POST", headers: { Authorization: "Bearer " + t, "Dropbox-API-Arg": JSON.stringify({ path, mode: "overwrite", mute: true }), "Content-Type": "application/octet-stream" }, body: text });
-  if (!r.ok) { const tx = await r.text(); throw Object.assign(new Error(tx.slice(0, 200)), { status: r.status }); }
+  const mode = rev ? { ".tag": "update", update: rev } : "overwrite";
+  const r = await fetch("https://content.dropboxapi.com/2/files/upload", { method: "POST", headers: { Authorization: "Bearer " + t, "Dropbox-API-Arg": JSON.stringify({ path, mode, mute: true }), "Content-Type": "application/octet-stream" }, body: text });
+  if (!r.ok) { const tx = await r.text(); throw Object.assign(new Error(tx.slice(0, 200)), { status: r.status, conflict: r.status === 409 && /conflict/.test(tx) }); }
 }
 async function syncRead(s){
   if (s.type === "dropbox") return dbxGetText(normFolder(s.path) + "/" + SYNCFILE);
   const h = await idbGet(hk(s)); if (!h) throw new Error("nohandle");
   if ((await h.queryPermission({ mode: "read" })) !== "granted") throw new Error("noperm");
-  try { return await (await (await h.getFileHandle(SYNCFILE)).getFile()).text(); } catch(e) { if (e.name === "NotFoundError") return null; throw e; }
+  try { return { text: await (await (await h.getFileHandle(SYNCFILE)).getFile()).text(), rev: null }; } catch(e) { if (e.name === "NotFoundError") return { text: null, rev: null }; throw e; }
 }
-async function syncWrite(s, text, gesture){
+async function putFile(s, name, text, gesture, rev){
   if (s.type === "dropbox") {
     if (PNOWRITE[s.id]) return false;
-    try { await dbxUploadText(normFolder(s.path) + "/" + SYNCFILE, text); return true; }
-    catch(e) { if (e.status === 401 || e.status === 403 || /missing_scope|insufficient/.test(e.message)) { PNOWRITE[s.id] = 1; return false; } throw e; }
+    try { await dbxUploadText(normFolder(s.path) + "/" + name, text, rev); return true; }
+    catch(e) { if (e.conflict) throw e; if (e.status === 401 || e.status === 403 || /missing_scope|insufficient/.test(e.message)) { PNOWRITE[s.id] = 1; return false; } throw e; }
   }
   const h = await idbGet(hk(s)); if (!h) return false;
   let p = await h.queryPermission({ mode: "readwrite" });
   if (p !== "granted" && gesture) p = await h.requestPermission({ mode: "readwrite" });
   if (p !== "granted") { PNOWRITE[s.id] = 2; return false; }
-  const w = await (await h.getFileHandle(SYNCFILE, { create: true })).createWritable(); await w.write(text); await w.close(); return true;
+  const w = await (await h.getFileHandle(name, { create: true })).createWritable(); await w.write(text); await w.close(); return true;
 }
+/* guarda primero la versión anterior (si tenía datos) y después la nueva */
+async function syncWrite(s, text, gesture, old){
+  if (old && old.text && old.hasData) { if (!(await putFile(s, PREVFILE, old.text, gesture, null))) return false; }
+  return putFile(s, SYNCFILE, text, gesture, old && old.rev);
+}
+const PNOWRITE = {};
 function psyncShow(){ const e = $("#psyncline"); if (e) e.textContent = PSYNC; }
+const where = s => s.type === "dropbox" ? normFolder(s.path) : (s.name || "carpeta del equipo");
 async function pvSync(opt = {}){
   if (!PV || PSYNCING || !PV.sources.length) return;
-  PSYNCING = true; const P = PV; let got = 0, wrote = 0, readOk = 0, failedWrite = 0; const notes = [];
+  PSYNCING = true; const P = PV; let got = 0, sent = 0, wrote = 0, readOk = 0, failedWrite = 0, found = 0, conflict = false; const notes = [], missing = [];
   PSYNC = "Sincronizando…"; psyncShow();
   try {
     const list = [...P.sources]; if (PSYNCDIR) list.push({ id: "syncdir", type: "local", name: "Carpeta de sincronización" });
     for (const s of list) {
-      let txt; try { txt = await syncRead(s); } catch(e) { notes.push("no pude leer la carpeta «" + (s.name || "Personal") + "»"); continue; }
+      let rd; try { rd = await syncRead(s); } catch(e) { notes.push("no pude leer «" + where(s) + "» (no escribo nada ahí)"); continue; }
       let R = null;
-      if (txt) {
-        try { R = await syncOpen(txt); }
-        catch(e) { notes.push(e.code === "fmt" ? "el archivo de sincronización no es válido" : "el archivo de sincronización usa otra contraseña (no lo toco)"); continue; }
-      }
+      if (rd.text) {
+        try { R = await syncOpen(rd.text); }
+        catch(e) { notes.push(e.code === "fmt" ? "el archivo de sincronización no es válido (no lo toco)" : "el archivo de sincronización usa otra contraseña (no lo toco)"); continue; }
+        found++;
+      } else missing.push(where(s));
       readOk++;
       if (R) got += pvMerge(R);
       if (PV !== P) return;
-      if (!R || pvCmp(R) !== pvCmp(P)) {
-        try { if (await syncWrite(s, await syncSeal(pvPayload()), opt.gesture)) wrote++; else failedWrite++; }
-        catch(e) { notes.push("no pude guardar en «" + (s.name || "Personal") + "»: " + String(e.message || e).slice(0, 60)); }
+      const pay = pvPayload();
+      if (payloadEmpty(pay)) continue;                       // nunca se escribe un estado vacío
+      if (!R || pvCmp(R) !== pvCmp(pay)) {
+        try {
+          if (await syncWrite(s, await syncSeal(pay), opt.gesture, R ? { text: rd.text, rev: rd.rev, hasData: hasData(R) } : { rev: null })) { wrote++; sent += countSent(pay, R); }
+          else failedWrite++;
+        } catch(e) { if (e.conflict) conflict = true; else notes.push("no pude guardar en «" + where(s) + "»: " + String(e.message || e).slice(0, 60)); }
       }
     }
     if (PV !== P) return;
     if (got) { await pvSaveNow(); if (PERS) [...PERS.movies, ...PERS.series].forEach(it => { it.ed = PV.items[it.pkey] || null; }); }
     const hh = new Date().toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
-    const canWriteHere = !!PSYNCDIR || P.sources.some(x => x.type === "local");
     let st = wrote ? "✔ Sincronizado con la carpeta a las " + hh : readOk ? "Sincronizado a las " + hh : "No se pudo sincronizar";
-    if (got) st += " · " + got + " cambio" + (got > 1 ? "s" : "") + " traído" + (got > 1 ? "s" : "");
-    else if (readOk && !wrote) st += " · sin cambios nuevos";
+    st += " · " + got + " ficha" + (got === 1 ? "" : "s") + " traída" + (got === 1 ? "" : "s") + " · " + sent + " enviada" + (sent === 1 ? "" : "s");
+    if (!found && missing.length && !wrote) st += " · aún no hay archivo " + SYNCFILE + " en «" + missing[0] + "»: lo crea el dispositivo que tenga datos al guardar";
     if (!wrote && failedWrite && opt.gesture) st += IS_IOS ? " · ⚠ aquí solo se lee: los cambios hechos en este dispositivo no se envían" : hasFSA ? " · ⚠ No se pudo escribir el archivo para tus otros dispositivos: pulsa «📁 Elegir carpeta de sincronización» y elige tu carpeta de Personal" : " · ⚠ Este navegador no puede escribir en carpetas: usa Chrome o Edge en el PC";
+    if (conflict) st += " · otro dispositivo guardó a la vez; reintento";
     if (notes.length) st += " · " + notes.join("; ");
     PSYNC = st;
     if (opt.gesture) toast(PSYNC);
     if (got && view === "personal" && !PEDITING && !PAED && !query && !vp.classList.contains("on")) render(); else psyncShow();
+    if (conflict && !opt.retry) setTimeout(() => pvSync({ ...opt, retry: true }), 1500);
   } catch(e) { PSYNC = "No se pudo sincronizar: " + String(e.message || e).slice(0, 80); psyncShow(); }
   finally { PSYNCING = false; }
 }
@@ -2010,7 +2056,7 @@ main.addEventListener("click", async e => {
   if (a === "unpickdir") { await idbDelP("syncdir"); PSYNCDIR = false; PSYNC = "Carpeta de sincronización quitada."; render(); return; }
   if (a === "alist") { PLIST = true; return render(); }
   if (a === "alistback") { PLIST = false; return render(); }
-  if (a === "aedit") { const t = stack[stack.length - 1], a0 = actorIdx().get(t.key); PAED = { key: t.key }; ADRAFT = { name: a0 ? a0.name : t.key, photo: a0 ? a0.photo : "", bio: a0 ? a0.bio || "" : "" }; return render(); }
+  if (a === "aedit") { const t = stack[stack.length - 1], a0 = actorIdx().get(t.key); PAED = { key: t.key }; ADRAFT = { name: a0 ? a0.name : t.key, photo: a0 ? a0.photo : "", bio: a0 ? a0.bio || "" : "" }; ADRAFT0 = { ...ADRAFT }; return render(); }
   if (a === "acancel") { PAED = ADRAFT = null; return render(); }
   if (a === "asave") return actorSave();
   if (a === "apick") return main.querySelector("input[data-afile]").click();
@@ -2117,16 +2163,20 @@ function actorSave(){
   actorRead(); const d = ADRAFT, oldKey = PAED.key;
   const name = d.name.trim() || oldKey, nk = akey(name);
   const idx = actorIdx(), target = nk !== oldKey ? idx.get(nk) : null, ex = PV.actors[nk] || {};
-  const rec = { name, photo: imgOk(d.photo) ? d.photo : "", bio: d.bio.trim(), _t: Date.now() };
+  const oldA = PV.actors[oldKey] || {}, now = Date.now(), d0 = ADRAFT0 || {};
+  const rec = { ...oldA, _f: { ...(oldA._f || {}) } };
+  const nv = { name, photo: imgOk(d.photo) ? d.photo : "", bio: d.bio.trim() };
+  for (const f of FA) { if (String(d[f] == null ? "" : d[f]).trim() !== String(d0[f] == null ? "" : d0[f]).trim() || (f === "name" && nk !== oldKey)) { rec[f] = nv[f]; rec._f[f] = now; } else if (!(f in rec)) rec[f] = f === "name" ? name : ""; }
+  rec._t = now;
   if (target) { rec.photo = rec.photo || ex.photo || target.photo || ""; rec.bio = rec.bio || ex.bio || ""; }
   for (const it of Object.values(PV.items)) if (it.cast) {
     let hit = false; for (const c of it.cast) if (akey(c.n) === oldKey) { c.n = name; hit = true; }
-    if (hit) { it._t = Date.now(); const seen = new Map(); it.cast = it.cast.filter(c => { const k = akey(c.n), p = seen.get(k); if (p) { if (!p.p && c.p) p.p = c.p; if (!p.r && c.r) p.r = c.r; return false; } seen.set(k, c); return true; }); }
+    if (hit) { it._t = Date.now(); it._f = { ...(it._f || {}), cast: Date.now() }; const seen = new Map(); it.cast = it.cast.filter(c => { const k = akey(c.n), p = seen.get(k); if (p) { if (!p.p && c.p) p.p = c.p; if (!p.r && c.r) p.r = c.r; return false; } seen.set(k, c); return true; }); }
   }
   if (nk !== oldKey) delete PV.actors[oldKey];
   PV.actors[nk] = rec; pvSaveNow(); pvSync({ gesture: true });
   stack[stack.length - 1] = { kind: "pactor", pers: 1, id: "PA:" + nk, key: nk };
-  PAED = ADRAFT = null; render(); toast(target ? "Actores fusionados en «" + name + "»." : "Guardado.");
+  PAED = ADRAFT = ADRAFT0 = null; render(); toast(target ? "Actores fusionados en «" + name + "»." : "Guardado.");
 }
 
 try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch(e) {}
