@@ -1345,7 +1345,7 @@ function bioFit(el, hero, sents){
   while (n > 1 && el.getBoundingClientRect().bottom > maxB()) draw(--n);
 }
 async function wikiBio(name){
-  const ck = "wiki:" + norm(name), c = await idbGet(ck);
+  const ck = "wiki2:" + norm(name), c = await idbGet(ck);
   if (c) return c.text ? c : null;
   const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 6000);
   try {
@@ -1354,7 +1354,26 @@ async function wikiBio(name){
     const j = await r.json(), pages = Object.values((j.query || {}).pages || {}).sort((x, y) => x.index - y.index);
     const clean = t => norm(t).replace(/\(.*\)/, "").replace(/[^a-z0-9 ]/g, "").replace(/\s+/g, " ").trim(), nn = clean(name);
     const ok = pages.find(p => { const ex = p.extract || ""; return clean(p.title) === nn && ex.length > 60 && !/puede referirse|puede designar|suele referirse/i.test(ex.slice(0, 250)) && /\b(actor|actriz|director|directora|cineasta|guionista|productor|productora|presentador|presentadora|cantante|comediante|humorista|modelo|doblador|dobladora)\b|televisi|cine|pel[ií]cula|serie de/i.test(ex.slice(0, 700)); });
-    const res = ok ? { text: ok.extract.trim(), url: ok.fullurl || ("https://es.wikipedia.org/wiki/" + encodeURIComponent(ok.title)), title: ok.title } : { none: 1 };
+    let text = ok ? ok.extract.trim() : "";
+    if (ok && text.length < 350) {
+      try {
+        const r2 = await fetch("https://es.wikipedia.org/w/api.php?" + new URLSearchParams({ action: "query", prop: "extracts", explaintext: "1", exsectionformat: "plain", redirects: "1", titles: ok.title, format: "json", origin: "*" }), { signal: ctl.signal });
+        if (r2.ok) {
+          const j2 = await r2.json(), full = (Object.values((j2.query || {}).pages || {})[0] || {}).extract || "";
+          const stop = /^(filmograf[ií]a|premios|reconocimientos|referencias|enlaces externos|v[eé]ase tambi[eé]n|notas|bibliograf[ií]a|discograf[ií]a)\s*$/i;
+          const paras = []; let past = false;
+          for (const ln of full.split(/\n+/).map(x => x.trim()).filter(Boolean)) { if (stop.test(ln)) break; if (ln.length >= 60 && /[.!?]$/.test(ln) && !text.includes(ln.slice(0, 40))) paras.push(ln); }
+          for (const p of paras) {
+            if (text.length >= 500) break;
+            for (const sn of bioSplit(p).map(x => x.s)) { if (text.length >= 500) break; text += (text.endsWith("\n") ? "" : " ") + sn; }
+            if (text.length < 500) text += "\n";
+          }
+          text = text.trim();
+          if (!/[.!?]["»”)]?$/.test(text)) text = text.replace(/[^.!?]*$/, "").trim() || ok.extract.trim();
+        }
+      } catch(e) {}
+    }
+    const res = ok ? { text, url: ok.fullurl || ("https://es.wikipedia.org/wiki/" + encodeURIComponent(ok.title)), title: ok.title } : { none: 1 };
     await idbSet(ck, res); return res.text ? res : null;
   } catch(e) { return null; } finally { clearTimeout(tm); }
 }
@@ -1372,7 +1391,6 @@ function renderActor(a, keep){
   let h = `<button class="back" id="back">← Volver</button><div class="hero2">${slHTML([])}${a.bgs && a.bgs.length ? '<button class="apill" style="display:none"></button>' : ""}<div class="detail"><div class="poster">${a.photo ? `<img alt="" src="${IMG}h632${a.photo}">` : placeholder(a.name, "")}</div><div class="info">
     <h1>${esc(a.name)}</h1>
     <div class="meta">${d ? esc([d.born ? "Nació el " + d.born : "", d.place || ""].filter(Boolean).join(" · ")) : ""}</div>
-    <a class="btn ghost" href="https://www.themoviedb.org/person/${a.pid}" target="_blank" rel="noopener">Ver en TheMovieDB ↗</a>
     ${bioText ? `<div class="ov" id="abio"></div>${a.wiki && a.wiki.text ? `<div class="cs" style="margin-top:6px">Fuente: <a href="${esc(a.wiki.url)}" target="_blank" rel="noopener" style="color:inherit">Wikipedia</a></div>` : ""}` : ""}</div></div></div>`;
   if (!d) h += a.err ? `<p class="cs" style="margin-top:20px">No pude consultar TheMovieDB ahora. Vuelve atrás y prueba de nuevo.</p>` : `<p class="cs" style="margin-top:20px">Cargando su filmografía…</p>`;
   else {
@@ -1736,7 +1754,7 @@ $("#settings").addEventListener("click", e => { if (e.target.id === "settings") 
 function toast(m){ const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 3500); }
 
 /* ---------- Versión y actualización ---------- */
-const APP_VERSION = "2026-12-03 a5";
+const APP_VERSION = "2026-12-03 a6";
 async function checkUpdate(msgEl){
   const say = t => { if (msgEl) msgEl.textContent = t; };
   try {
