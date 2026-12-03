@@ -179,6 +179,8 @@ h2{font-size:20px;margin:26px 0 12px}
 .rail span{font-size:11px;font-weight:700;color:#b3b7bf;line-height:clamp(12px,2.9vh,18px);padding:0 9px;cursor:pointer}
 .rail span.off{opacity:.25}.rail span:hover{color:#fff}
 .card{scroll-margin-top:84px}
+.apill{position:absolute;top:16px;right:16px;z-index:5;background:rgba(0,0,0,.55);backdrop-filter:blur(6px);border:1px solid rgba(255,255,255,.18);color:#fff;font:inherit;font-weight:600;font-size:14px;padding:7px 16px;border-radius:20px;cursor:pointer;max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.apill:hover{background:rgba(0,0,0,.75)}
 .fsec{margin:26px 0 10px}
 .fv{position:absolute;right:6px;bottom:4px;z-index:3;font-size:20px;line-height:1;padding:6px;color:rgba(255,255,255,.55);text-shadow:0 1px 4px rgba(0,0,0,.8);cursor:pointer}
 .fv:hover{color:#fff}.fv.on{color:#ff5d7a}
@@ -1279,19 +1281,47 @@ function extCard(w){
   const img = w.po ? `<img alt="" loading="lazy" src="${IMG}w342${w.po}">` : placeholder(w.ti, "");
   return `<button class="card nope" data-ext="${k}" title="No la tienes en tu biblioteca"><div class="poster">${img}</div><div class="ct">${esc(w.ti)}</div><div class="cs">${esc((w.y || "—") + (w.t === "tv" ? " · serie" : ""))}</div></button>`;
 }
+function bioSplit(t){
+  const out = [];
+  t.split(/\n+/).forEach((p, pi) => { p = p.trim(); if (p) p.split(/(?<=[a-záéíóúüñ0-9)»”"][.!?]["»”)]?)\s+(?=[A-ZÁÉÍÓÚÜÑ¿¡"«“0-9])/).forEach(x => out.push({ s: x, pi })); });
+  return out;
+}
+function bioFit(el, hero, sents){
+  const draw = n => { let h = "", last = -1; sents.slice(0, n).forEach(x => { h += (last < 0 ? "" : x.pi !== last ? "\n\n" : " ") + x.s; last = x.pi; }); el.textContent = h; };
+  let n = sents.length; draw(n);
+  const maxB = () => hero.getBoundingClientRect().top + Math.min(860, innerHeight * .8) - 28;
+  while (n > 1 && el.getBoundingClientRect().bottom > maxB()) draw(--n);
+}
+async function wikiBio(name){
+  const ck = "wiki:" + norm(name), c = await idbGet(ck);
+  if (c) return c.text ? c : null;
+  const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 6000);
+  try {
+    const u = "https://es.wikipedia.org/w/api.php?" + new URLSearchParams({ action: "query", generator: "search", gsrsearch: name, gsrlimit: "6", prop: "extracts|info", inprop: "url", exintro: "1", explaintext: "1", exlimit: "6", redirects: "1", format: "json", origin: "*" });
+    const r = await fetch(u, { signal: ctl.signal }); if (!r.ok) return null;
+    const j = await r.json(), pages = Object.values((j.query || {}).pages || {}).sort((x, y) => x.index - y.index);
+    const clean = t => norm(t).replace(/\(.*\)/, "").replace(/[^a-z0-9 ]/g, "").replace(/\s+/g, " ").trim(), nn = clean(name);
+    const ok = pages.find(p => { const ex = p.extract || ""; return clean(p.title) === nn && ex.length > 60 && !/puede referirse|puede designar|suele referirse/i.test(ex.slice(0, 250)) && /\b(actor|actriz|director|directora|cineasta|guionista|productor|productora|presentador|presentadora|cantante|comediante|humorista|modelo|doblador|dobladora)\b|televisi|cine|pel[ií]cula|serie de/i.test(ex.slice(0, 700)); });
+    const res = ok ? { text: ok.extract.trim(), url: ok.fullurl || ("https://es.wikipedia.org/wiki/" + encodeURIComponent(ok.title)), title: ok.title } : { none: 1 };
+    await idbSet(ck, res); return res.text ? res : null;
+  } catch(e) { return null; } finally { clearTimeout(tm); }
+}
 function renderActor(a, keep){
   const d = a.data;
-  const trunc = (t, n) => t.length > n ? t.slice(0, n - 1) + "…" : t;
+  const bioText = (a.wiki && a.wiki.text) || (d && d.bio) || "";
   if (d && !a.imgs) {
-    const own0 = new Set([...LIB.movies.map(x => "movie" + (x.tmdb || (x.meta && x.meta.id))), ...LIB.series.map(x => "tv" + (x.tmdb || (x.meta && x.meta.id)))]);
-    const withBd = d.works.filter(w => w.bd), shuf = arr => arr.sort(() => Math.random() - .5);
-    a.imgs = [...shuf(withBd.filter(w => own0.has(w.t + w.id))).slice(0, 6), ...shuf(withBd.filter(w => !own0.has(w.t + w.id))).slice(0, 10)].slice(0, 10).map(w => w.bd);
+    const own0 = new Map();
+    for (const x of LIB.movies) { const id = x.tmdb || (x.meta && x.meta.id); if (id) own0.set("movie" + id, x); }
+    for (const x of LIB.series) { const id = x.tmdb || (x.meta && x.meta.id); if (id) own0.set("tv" + id, x); }
+    const seen = new Set();
+    a.bgs = shuffled(d.works.filter(w => w.bd && own0.has(w.t + w.id) && !seen.has(w.bd) && seen.add(w.bd))).map(w => ({ bd: w.bd, item: own0.get(w.t + w.id), w }));
+    a.imgs = a.bgs.map(x => x.bd);
   }
-  let h = `<button class="back" id="back">← Volver</button><div class="hero2">${slHTML(a.imgs || [])}<div class="detail"><div class="poster">${a.photo ? `<img alt="" src="${IMG}w342${a.photo}">` : placeholder(a.name, "")}</div><div class="info">
+  let h = `<button class="back" id="back">← Volver</button><div class="hero2">${slHTML([])}${a.bgs && a.bgs.length ? '<button class="apill" style="display:none"></button>' : ""}<div class="detail"><div class="poster">${a.photo ? `<img alt="" src="${IMG}w342${a.photo}">` : placeholder(a.name, "")}</div><div class="info">
     <h1>${esc(a.name)}</h1>
     <div class="meta">${d ? esc([d.born ? "Nació el " + d.born : "", d.place || ""].filter(Boolean).join(" · ")) : ""}</div>
     <a class="btn ghost" href="https://www.themoviedb.org/person/${a.pid}" target="_blank" rel="noopener">Ver en TheMovieDB ↗</a>
-    ${d && d.bio ? `<div class="ov">${esc(trunc(d.bio, 800))}</div>` : ""}</div></div></div>`;
+    ${bioText ? `<div class="ov" id="abio"></div>${a.wiki && a.wiki.text ? `<div class="cs" style="margin-top:6px">Fuente: <a href="${esc(a.wiki.url)}" target="_blank" rel="noopener" style="color:inherit">Wikipedia</a></div>` : ""}` : ""}</div></div></div>`;
   if (!d) h += a.err ? `<p class="cs" style="margin-top:20px">No pude consultar TheMovieDB ahora. Vuelve atrás y prueba de nuevo.</p>` : `<p class="cs" style="margin-top:20px">Cargando su filmografía…</p>`;
   else {
     const own = new Map();
@@ -1313,12 +1343,19 @@ function renderActor(a, keep){
   main.innerHTML = h;
   $("#back").onclick = () => { stack.pop(); render(); };
   hydrateImages(main);
+  const slA = main.querySelector(".hero2 .sl"), pill = main.querySelector(".apill");
+  if (slA) slA._imgs = a.imgs || [];
+  if (slA && pill) {
+    const byBd = new Map((a.bgs || []).map(x => [x.bd, x]));
+    slA._onslide = p => { const x = byBd.get(p); if (!x) return; const it = x.item, y = it.year || x.w.y; pill.dataset.id = it.id; pill.textContent = (it.kind === "series" ? "📺 " : "🎬 ") + (it.meta && it.meta.title || it.title) + (y ? " (" + y + ")" : "") + " ›"; pill.style.display = ""; };
+  }
   mountSliders(main);
+  const ab = $("#abio"); if (ab) bioFit(ab, main.querySelector(".hero2"), bioSplit(bioText));
   if (!keep) scrollTo(0, 0);
   if (!d && !a.loading) {
     a.loading = true;
     ensurePerson(a.pid).then(async r => {
-      await Promise.all(LIB.series.filter(x => !x.tmdb).map(x => ensureMeta(x)));
+      await Promise.all([...LIB.series.filter(x => !x.tmdb).map(x => ensureMeta(x)), wikiBio(a.name).then(w => { a.wiki = w; }).catch(() => {})]);
       a.data = r; a.loading = false;
       if (stack[stack.length - 1] === a) renderActor(a, true);
     }).catch(() => { a.loading = false; a.err = true; if (stack[stack.length - 1] === a) renderActor(a, true); });
@@ -1364,7 +1401,7 @@ function mountSliders(root){
     S.show = i => {
       if (!S.list.length) return;
       S.i = (i + S.list.length) % S.list.length;
-      const path = S.list[S.i]; S.cur = path;
+      const path = S.list[S.i]; S.cur = path; if (el._onslide) el._onslide(path);
       let d = S.slides[path];
       if (!d) {
         d = S.slides[path] = document.createElement("div"); d.className = "sd"; el.appendChild(d);
@@ -1646,7 +1683,7 @@ $("#settings").addEventListener("click", e => { if (e.target.id === "settings") 
 function toast(m){ const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 3500); }
 
 /* ---------- Versión y actualización ---------- */
-const APP_VERSION = "2026-12-03 s";
+const APP_VERSION = "2026-12-03 t";
 async function checkUpdate(msgEl){
   const say = t => { if (msgEl) msgEl.textContent = t; };
   try {
