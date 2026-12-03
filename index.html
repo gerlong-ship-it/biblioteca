@@ -179,6 +179,9 @@ h2{font-size:20px;margin:26px 0 12px}
 .rail span{font-size:11px;font-weight:700;color:#b3b7bf;line-height:clamp(12px,2.9vh,18px);padding:0 9px;cursor:pointer}
 .rail span.off{opacity:.25}.rail span:hover{color:#fff}
 .card{scroll-margin-top:84px}
+.bpanel{margin:10px 0}
+.binfo{display:grid;grid-template-columns:max-content 1fr;gap:6px 22px;max-width:700px;margin:10px 0}.binfo .bl{color:#9ea3ac}
+.bgal{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}.bgal img{height:190px;border-radius:8px;background:#15171b}
 .apill{position:absolute;top:16px;right:16px;z-index:5;background:rgba(0,0,0,.55);backdrop-filter:blur(6px);border:1px solid rgba(255,255,255,.18);color:#fff;font:inherit;font-weight:600;font-size:14px;padding:7px 16px;border-radius:20px;cursor:pointer;max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .apill:hover{background:rgba(0,0,0,.75)}
 .fsec{margin:26px 0 10px}
@@ -1687,7 +1690,7 @@ $("#settings").addEventListener("click", e => { if (e.target.id === "settings") 
 function toast(m){ const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 3500); }
 
 /* ---------- Versión y actualización ---------- */
-const APP_VERSION = "2026-12-03 v";
+const APP_VERSION = "2026-12-03 x";
 async function checkUpdate(msgEl){
   const say = t => { if (msgEl) msgEl.textContent = t; };
   try {
@@ -1745,7 +1748,7 @@ async function pvUnlock(pw){
 function pvLock(why){
   if (!PV) return;
   if (pvSaveT) pvSaveNow();
-  PV = PVKEY = PERS = null; PVPW = ""; PSYNC = ""; PSYNCED = false; PMAN = false; PEDITING = PDRAFT = null; PFILTER = ""; PWIPE = false; PLIST = false; PAED = ADRAFT = null;
+  PV = PVKEY = PERS = null; PBP = false; PVPW = ""; PSYNC = ""; PSYNCED = false; PMAN = false; PEDITING = PDRAFT = null; PFILTER = ""; PWIPE = false; PLIST = false; PAED = ADRAFT = null;
   clearTimeout(pvIdleT); clearTimeout(pvHideT);
   if (VCUR && VCUR.entry && VCUR.entry.path.startsWith(PREF)) {
     VCUR = null; clearTimeout(audioT); video.pause(); video.removeAttribute("src"); video.load();
@@ -2063,7 +2066,7 @@ function pedSave(){
    gana a uno con datos; se fusiona campo a campo por fecha de edición; solo se escribe si hay algo distinto de lo que ya
    hay en el archivo; antes de sobrescribir se guarda la versión anterior en _personal-datos.prev.json. */
 const SYNCFILE = "_personal-datos.json", PREVFILE = "_personal-datos.prev.json";
-const FI = ["title", "year", "rating", "runtime", "tagline", "genres", "overview", "poster", "backdrop", "backdrops", "cast"], FA = ["name", "photo", "bio", "backdrops"], BGMAX = 10;
+const FI = ["title", "year", "rating", "runtime", "tagline", "genres", "overview", "poster", "backdrop", "backdrops", "cast"], FA = ["name", "photo", "bio", "backdrops", "babe"], BGMAX = 10;
 const bgList = ed => ed && ((ed.backdrops && ed.backdrops.length) ? ed.backdrops : ed.backdrop ? [ed.backdrop] : []) || [];
 let PSYNC = "", PSYNCING = false, PSYNCED = false, PSYNCDIR = false, PDRAFT0 = null, ADRAFT0 = null;
 const hk = s => s.id === "syncdir" ? "syncdir" : "src:" + s.id;
@@ -2118,11 +2121,11 @@ async function dbxUploadText(path, text, rev){
   const r = await fetch("https://content.dropboxapi.com/2/files/upload", { method: "POST", headers: { Authorization: "Bearer " + t, "Dropbox-API-Arg": JSON.stringify({ path, mode, mute: true }), "Content-Type": "application/octet-stream" }, body: text });
   if (!r.ok) { const tx = await r.text(); throw Object.assign(new Error(tx.slice(0, 200)), { status: r.status, conflict: r.status === 409 && /conflict/.test(tx) }); }
 }
-async function syncRead(s){
-  if (s.type === "dropbox") return dbxGetText(normFolder(s.path) + "/" + SYNCFILE);
+async function syncRead(s, name = SYNCFILE){
+  if (s.type === "dropbox") return dbxGetText(normFolder(s.path) + "/" + name);
   const h = await idbGet(hk(s)); if (!h) throw new Error("nohandle");
   if ((await h.queryPermission({ mode: "read" })) !== "granted") throw new Error("noperm");
-  try { return { text: await (await (await h.getFileHandle(SYNCFILE)).getFile()).text(), rev: null }; } catch(e) { if (e.name === "NotFoundError") return { text: null, rev: null }; throw e; }
+  try { return { text: await (await (await h.getFileHandle(name)).getFile()).text(), rev: null }; } catch(e) { if (e.name === "NotFoundError") return { text: null, rev: null }; throw e; }
 }
 async function putFile(s, name, text, gesture, rev){
   if (s.type === "dropbox") {
@@ -2261,6 +2264,17 @@ main.addEventListener("click", async e => {
     }
     if (ctx === "p") renderPersEdit(); else render(); return;
   }
+  if (a === "bpaste" || a === "bpcancel") { PBP = a === "bpaste"; return render(); }
+  if (a === "bpdel" || a === "bpsave") {
+    const t = stack[stack.length - 1], key = t.key, a0 = actorIdx().get(key), now = Date.now();
+    let babe = null;
+    if (a === "bpsave") { babe = babeParse(($("#bptxt") || {}).value); if (!babe) return toast("No encontré datos en ese texto. ¿Copiaste toda la página con Ctrl+A y Ctrl+C?"); }
+    const old = PV.actors[key] || {}, rec = { ...old, _f: { ...(old._f || {}) } };
+    if (!rec.name) rec.name = a0 ? a0.name : key;
+    rec.babe = babe || { del: 1, info: [], at: now }; rec._f.babe = now; rec._t = now;
+    PV.actors[key] = rec; pvSaveNow(); pvSync({ gesture: true }); PBP = false; render();
+    return toast(babe ? "Guardado: " + babe.info.length + " datos" + (babe.bio ? " y biografía" : "") + "." : "Datos quitados.");
+  }
   if (a === "lock") return pvLock("Personal bloqueado.");
   if (a === "phome") { stack = []; PMAN = false; PLIST = false; PFILTER = ""; PEDITING = PDRAFT = PAED = ADRAFT = null; render(); scrollTo(0, 0); return; }
   if (a === "man") { PMAN = true; return render(); }
@@ -2353,7 +2367,7 @@ function actorIdx(){
   const m = new Map(), items = PERS ? [...PERS.movies, ...PERS.series] : [];
   const get = (k, nm) => { let a = m.get(k); if (!a) { a = { key: k, name: nm, photo: "", bio: "", backdrops: [], items: [] }; m.set(k, a); } return a; };
   for (const it of items) for (const c of (it.ed && it.ed.cast) || []) { const k = akey(c.n); if (!k) continue; const a = get(k, c.n); if (c.p && !a.photo) a.photo = c.p; if (!a.items.includes(it)) a.items.push(it); }
-  for (const [k, r] of Object.entries(PV.actors)) { const a = get(k, r.name || k); if (r.name) a.name = r.name; if (r.photo) a.photo = r.photo; a.bio = r.bio || ""; a.backdrops = r.backdrops || []; }
+  for (const [k, r] of Object.entries(PV.actors)) { const a = get(k, r.name || k); if (r.name) a.name = r.name; if (r.photo) a.photo = r.photo; a.bio = r.bio || ""; a.backdrops = r.backdrops || []; a.babe = r.babe && !r.babe.del ? r.babe : null; }
   return m;
 }
 function actorPill(a){
@@ -2365,6 +2379,40 @@ function renderPersActors(){
   main.innerHTML = `<button class="back" data-pa="alistback">← Volver a Personal</button><h2 style="margin-top:6px">👥 Actores de Personal <span class="cs">(${list.length})</span></h2>
     ${list.length ? `<input id="afilter" type="search" placeholder="Buscar actor…" autocomplete="off" style="width:100%;max-width:420px;background:var(--panel2);border:1px solid #3a3d45;color:var(--text);padding:9px 12px;border-radius:6px;font:inherit"><div class="pills">${list.map(actorPill).join("")}</div>` : '<p class="cs">Todavía no hay actores. Se añaden al editar una película o serie.</p>'}`;
 }
+/* ---- datos de Babepedia: se pegan como texto (Ctrl+A, Ctrl+C en su página) y se extraen aquí, sin internet ---- */
+let PBP = false;
+const BLBL = { "born": "Nacimiento", "birthday": "Cumpleaños", "birthplace": "Lugar de nacimiento", "born in": "Lugar de nacimiento", "age": "Edad", "nationality": "Nacionalidad", "ethnicity": "Etnia", "height": "Altura", "weight": "Peso", "measurements": "Medidas", "hair color": "Pelo", "hair": "Pelo", "eye color": "Ojos", "eyes": "Ojos", "profession": "Profesión", "occupation": "Profesión", "years active": "Años en activo", "career start": "Inicio de carrera", "boobs": "Pecho", "breasts": "Pecho", "sign": "Signo", "star sign": "Signo", "zodiac": "Signo", "body type": "Tipo de cuerpo", "build": "Complexión", "piercings": "Piercings", "tattoos": "Tatuajes", "tattoo": "Tatuajes", "career status": "Estado profesional", "orientation": "Orientación", "birth name": "Nombre de nacimiento", "country": "País", "city": "Ciudad", "shoe size": "Talla de calzado", "dress size": "Talla de vestido", "pubic hair": "Vello púbico", "body hair": "Vello corporal", "bra/cup size": "Copa", "cup size": "Copa", "waist": "Cintura", "hips": "Caderas", "bust": "Busto", "blood type": "Grupo sanguíneo", "skin": "Piel", "hair length": "Largo del pelo", "hair style": "Peinado", "website": "Web", "instagram": "Instagram", "twitter": "Twitter", "onlyfans": "OnlyFans", "fake boobs": "Pecho", "natural boobs": "Pecho" };
+const BKNOWN = new Set([...Object.keys(BLBL), "also known as", "aka"]);
+function babeParse(txt){
+  const lines = String(txt || "").replace(/\r/g, "").split("\n").map(l => l.replace(/[ \t]+/g, " ").replace(/ {2,}/g, " ").trim()).filter(Boolean);
+  const lab = l => { const m = l.match(/^([A-Za-z][A-Za-z\/ '&.\-]{1,28}?)\s*:\s*(.*)$/); return m && BKNOWN.has(m[1].trim().toLowerCase()) ? [m[1].trim(), m[2].trim()] : null; };
+  const bare = l => BKNOWN.has(l.toLowerCase().replace(/:$/, "")) && !/[.!?]/.test(l);
+  const info = [], seen = new Set(), used = new Set(); let aka = "";
+  for (let i = 0; i < lines.length; i++) {
+    const L = lines[i]; let m = lab(L);
+    if (!m && bare(L) && i + 1 < lines.length && !lab(lines[i + 1]) && !bare(lines[i + 1]) && lines[i + 1].length < 150) m = [L.replace(/:$/, ""), ""];
+    if (!m) { const ak = L.match(/^(?:aka|a\.k\.a\.?)\s+(.{2,200})$/i); if (ak && !aka) { aka = ak[1]; used.add(i); } continue; }
+    let [lb, val] = m; used.add(i);
+    if (!val && i + 1 < lines.length && !lab(lines[i + 1]) && lines[i + 1].length < 200) { val = lines[i + 1]; used.add(i + 1); i++; }
+    if (!val) continue;
+    const lk = lb.toLowerCase();
+    if (lk === "also known as" || lk === "aka") { if (!aka) aka = val; continue; }
+    const key = lk + "|" + val; if (seen.has(key)) continue; seen.add(key); info.push([lb, val]);
+  }
+  const junk = /cookie|privacy|©|copyright|terms of|all rights|advertis|subscribe|log ?in|sign ?up/i;
+  let bio = "", h = lines.findIndex((l, i) => !used.has(i) && /^(biography|bio|about( her| him)?)\s*:?$/i.test(l));
+  if (h >= 0) { const out = []; for (let i = h + 1; i < lines.length && out.join(" ").length < 2500; i++) { if (used.has(i) || lab(lines[i])) break; if (lines[i].length < 25 && !/[.!?]$/.test(lines[i])) break; if (!junk.test(lines[i])) out.push(lines[i]); } bio = out.join("\n\n"); }
+  if (!bio) bio = lines.filter((l, i) => !used.has(i) && l.length >= 120 && !junk.test(l)).slice(0, 3).join("\n\n");
+  bio = bio.slice(0, 2500);
+  if (!info.length && !bio) return null;
+  const r = { info: info.slice(0, 40), at: Date.now() }; if (aka) r.aka = aka; if (bio) r.bio = bio; return r;
+}
+function babeBox(a){
+  const b = a.babe;
+  const rows = b ? (b.info || []).map(([l, v]) => `<div class="bl">${esc(BLBL[String(l).toLowerCase()] || l)}</div><div>${esc(v)}</div>`).join("") : "";
+  const panel = PBP ? `<div class="bpanel"><p class="cs">1. Abre la página del actor en Babepedia con tu navegador.<br>2. Selecciona todo (Ctrl+A; en iPad: mantén pulsado y «Seleccionar todo») y copia (Ctrl+C).<br>3. Pega aquí abajo (Ctrl+V) y pulsa «Guardar datos».</p><textarea id="bptxt" rows="8" placeholder="Pega aquí el texto de la página…" style="width:100%;max-width:900px"></textarea><p><button class="btn" data-pa="bpsave">Guardar datos</button> <button class="btn ghost" data-pa="bpcancel">Cancelar</button></p></div>` : "";
+  return `<div id="babebox"><h2 class="fsec">Datos de Babepedia</h2>${b && b.aka ? `<p class="cs">También conocida como: ${esc(b.aka)}</p>` : ""}${rows ? `<div class="binfo">${rows}</div>` : ""}${b && b.bio ? `<p class="ov" style="max-width:900px;white-space:pre-line">${esc(b.bio)}</p>` : ""}${b ? "" : '<p class="cs">Aún no hay datos. Cópialos de su página de Babepedia, sin escribir nada a mano.</p>'}<p>${PBP ? "" : `<button class="btn ghost" data-pa="bpaste">📋 ${b ? "Actualizar" : "Pegar"} de Babepedia</button>`}${b && !PBP ? ' <button class="btn ghost" data-pa="bpdel">Quitar estos datos</button>' : ""}</p>${panel}${b && b.at ? `<p class="cs">Fuente: Babepedia · guardado el ${new Date(b.at).toLocaleDateString("es-ES")}. Lo escrito a mano no se pisa.</p>` : ""}</div>`;
+}
 function renderPersActor(item, keep){
   const a = actorIdx().get(item.key) || { key: item.key, name: item.key, photo: "", bio: "", items: [] };
   if (PAED && PAED.key === item.key) return renderActorEdit();
@@ -2374,6 +2422,7 @@ function renderPersActor(item, keep){
     <h1>${esc(a.name)}</h1><div class="meta">${n} título${n === 1 ? "" : "s"} en Personal</div>
     ${a.bio ? `<div class="ov">${esc(a.bio)}</div>` : '<p class="cs">Sin biografía ni notas todavía. Pulsa «✏ Editar actor» para escribirlas.</p>'}
     <button class="btn ghost" data-pa="aedit">✏ Editar actor</button></div></div></div>
+    ${babeBox(a)}
     ${n ? [["Películas", "movie"], ["Series", "series"]].map(([t, k]) => { const l = a.items.filter(x => x.kind === k); return l.length ? `<h2 class="fsec">${t} <span class="cs">(${l.length})</span></h2><div class="grid">${l.map(persCard).join("")}</div>` : ""; }).join("") : '<h2>Títulos <span class="cs">(0)</span></h2><p class="cs">Ninguno por ahora.</p>'}`;
   $("#back").onclick = () => { stack.pop(); render(); };
   const slA = main.querySelector(".hero2 .sl"); if (slA) slA._imgs = a.backdrops || [];
@@ -2401,7 +2450,7 @@ function actorSave(){
   const oldA = PV.actors[oldKey] || {}, now = Date.now(), d0 = ADRAFT0 || {};
   const rec = { ...oldA, _f: { ...(oldA._f || {}) } };
   const nv = { name, photo: imgOk(d.photo) ? d.photo : "", bio: d.bio.trim(), backdrops: (d.backdrops || []).filter(imgOk).slice(0, BGMAX) };
-  for (const f of FA) { const cmp = x => f === "backdrops" ? JSON.stringify(x || []) : String(x == null ? "" : x).trim(); if (cmp(d[f]) !== cmp(d0[f]) || (f === "name" && nk !== oldKey)) { rec[f] = nv[f]; rec._f[f] = now; } else if (!(f in rec)) rec[f] = f === "name" ? name : f === "backdrops" ? [] : ""; }
+  for (const f of FA) { if (f === "babe") continue; const cmp = x => f === "backdrops" ? JSON.stringify(x || []) : String(x == null ? "" : x).trim(); if (cmp(d[f]) !== cmp(d0[f]) || (f === "name" && nk !== oldKey)) { rec[f] = nv[f]; rec._f[f] = now; } else if (!(f in rec)) rec[f] = f === "name" ? name : f === "backdrops" ? [] : ""; }
   rec._t = now;
   if (target) { rec.photo = rec.photo || ex.photo || target.photo || ""; rec.bio = rec.bio || ex.bio || ""; if (!(rec.backdrops || []).length) rec.backdrops = ex.backdrops || target.backdrops || []; }
   for (const it of Object.values(PV.items)) if (it.cast) {
