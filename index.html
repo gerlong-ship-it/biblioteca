@@ -159,7 +159,12 @@ h2{font-size:20px;margin:26px 0 12px}
 .sl .sd{position:absolute;inset:0;background-size:cover;background-position:center 22%;opacity:0;transform:scale(1.06);transition:opacity 1.4s ease,transform 9s ease}
 .sl .sd.on{opacity:1;transform:scale(1)}
 .sl::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(16,17,20,.9) 0%,rgba(16,17,20,.62) 34%,rgba(16,17,20,.08) 68%,rgba(16,17,20,0) 100%),linear-gradient(0deg,rgba(16,17,20,.85) 0%,rgba(16,17,20,0) 30%)}
-.slc{position:absolute;right:16px;bottom:14px;z-index:4;display:flex;gap:8px;align-items:center;background:rgba(0,0,0,.4);backdrop-filter:blur(6px);border-radius:20px;padding:4px 8px}
+.hero2:not(.home){display:flex;flex-direction:column}
+.hcast{position:relative;z-index:3;margin:auto -28px -28px;padding:60px 28px 22px;background:linear-gradient(transparent,rgba(16,17,20,.92) 70%)}
+.hcast h2{margin:0 0 4px;text-shadow:0 2px 10px rgba(0,0,0,.9)}
+.hcast .pills{display:grid;grid-auto-flow:column;grid-template-rows:repeat(2,auto);grid-auto-columns:max-content;gap:10px 12px;overflow-x:auto;padding-bottom:6px;margin:6px 0 0;scrollbar-width:thin}
+.hcast .pill{background:rgba(30,32,38,.82);backdrop-filter:blur(4px)}
+.slc{display:none!important;position:absolute;right:16px;bottom:14px;z-index:4;display:flex;gap:8px;align-items:center;background:rgba(0,0,0,.4);backdrop-filter:blur(6px);border-radius:20px;padding:4px 8px}
 .slc:empty{display:none}
 .slc .arr{background:none;border:0;color:#fff;font-size:20px;line-height:1;padding:2px 8px;border-radius:50%}
 .slc .arr:hover{background:rgba(255,255,255,.2)}
@@ -1202,11 +1207,20 @@ function renderExt(x, keep){
 }
 const slHTML = paths => `<div class="sl" data-imgs="${esc((paths || []).join(","))}"></div>`;
 const srcOf = p => /^(data:|https?:)/i.test(p) ? p : IMG + "w1280" + p;
+function heroCast(root){
+  root.querySelectorAll(".hero2:not(.home)").forEach(hero => {
+    if (hero.querySelector(".hcast")) return;
+    let h2 = hero.nextElementSibling;
+    while (h2 && !(h2.tagName === "H2" && h2.textContent.trim() === "Reparto")) { if (h2.classList.contains("hero2")) return; h2 = h2.nextElementSibling; }
+    const pills = h2 && h2.nextElementSibling; if (!pills || !pills.classList.contains("pills")) return;
+    const w = document.createElement("div"); w.className = "hcast"; w.appendChild(h2); w.appendChild(pills); hero.appendChild(w);
+  });
+}
 function mountSliders(root){
+  heroCast(root);
   root.querySelectorAll(".sl").forEach(el => {
     if (el._sl) return;
-    const host = el.parentElement, ctrl = document.createElement("div");
-    ctrl.className = "slc"; host.appendChild(ctrl);
+    const host = el.parentElement;
     const S = el._sl = { list: [], i: 0, cur: "", slides: {}, paused: false };
     S.show = i => {
       if (!S.list.length) return;
@@ -1224,16 +1238,11 @@ function mountSliders(root){
       dots();
     };
     const dots = () => {
+      return;
       if (S.list.length < 2) { ctrl.innerHTML = ""; return; }
       ctrl.innerHTML = `<button class="arr" data-d="-1" title="Anterior">‹</button><span class="dots">${S.list.map((_, k) => `<i data-k="${k}" class="${k === S.i ? "on" : ""}"></i>`).join("")}</span><button class="arr" data-d="1" title="Siguiente">›</button>`;
     };
     S.add = paths => { const was = S.list.length; for (const p of paths || []) if (p && !S.list.includes(p)) S.list.push(p); if (S.list.length !== was) { if (!was) S.show(0); else dots(); } };
-    ctrl.addEventListener("click", e => {
-      const b = e.target.closest("button.arr"), k = e.target.closest("i[data-k]");
-      if (b) S.show(S.i + +b.dataset.d); else if (k) S.show(+k.dataset.k);
-    });
-    host.addEventListener("mouseenter", () => S.paused = true);
-    host.addEventListener("mouseleave", () => S.paused = false);
     S.timer = setInterval(() => { if (!el.isConnected) return clearInterval(S.timer); if (!S.paused && !document.hidden && S.list.length > 1) S.show(S.i + 1); }, 6500);
     S.add(el._imgs || (el.dataset.imgs || "").split(",").filter(Boolean));
   });
@@ -1498,7 +1507,7 @@ $("#settings").addEventListener("click", e => { if (e.target.id === "settings") 
 function toast(m){ const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 3500); }
 
 /* ---------- Versión y actualización ---------- */
-const APP_VERSION = "2026-12-03 p";
+const APP_VERSION = "2026-12-03 q";
 async function checkUpdate(msgEl){
   const say = t => { if (msgEl) msgEl.textContent = t; };
   try {
