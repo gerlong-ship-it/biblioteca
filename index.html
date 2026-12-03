@@ -1382,7 +1382,7 @@ function renderExt(x, keep){
   if (pr.meta === undefined && !pr._mp) ensureMeta(pr).then(() => { pr._err = !pr.meta && pr.meta !== null; if (stack[stack.length - 1] === x) renderExt(x, true); });
 }
 const slHTML = paths => `<div class="sl" data-imgs="${esc((paths || []).join(","))}"></div>`;
-const srcOf = p => /^(data:|https?:)/i.test(p) ? p : IMG + "w1280" + p;
+const srcOf = p => /^(data:|https?:)/i.test(p) ? p : IMG + "original" + p;
 function heroCast(root){
   root.querySelectorAll(".hero2:not(.home)").forEach(hero => {
     if (hero.querySelector(".hcast")) return;
@@ -1411,6 +1411,7 @@ function mountSliders(root){
       }
       for (const k in S.slides) if (k !== path) S.slides[k].classList.remove("on");
       if (d.dataset.ok) d.classList.add("on");
+      if (S.list.length > 1) { const nx = S.list[(S.i + 1) % S.list.length]; if (!S.pre) S.pre = {}; if (!S.pre[nx]) { S.pre[nx] = new Image(); S.pre[nx].src = srcOf(nx); } }
       dots();
     };
     const dots = () => {
@@ -1683,7 +1684,7 @@ $("#settings").addEventListener("click", e => { if (e.target.id === "settings") 
 function toast(m){ const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 3500); }
 
 /* ---------- Versión y actualización ---------- */
-const APP_VERSION = "2026-12-03 t";
+const APP_VERSION = "2026-12-03 u";
 async function checkUpdate(msgEl){
   const say = t => { if (msgEl) msgEl.textContent = t; };
   try {
