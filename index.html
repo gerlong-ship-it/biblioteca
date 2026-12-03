@@ -1281,6 +1281,9 @@ function extCard(w){
   const img = w.po ? `<img alt="" loading="lazy" src="${IMG}w342${w.po}">` : placeholder(w.ti, "");
   return `<button class="card nope" data-ext="${k}" title="No la tienes en tu biblioteca"><div class="poster">${img}</div><div class="ct">${esc(w.ti)}</div><div class="cs">${esc((w.y || "—") + (w.t === "tv" ? " · serie" : ""))}</div></button>`;
 }
+function fixPunct(t){
+  return t.replace(/(\p{Ll}{2,})([.!?])(\p{Lu})/gu, "$1$2 $3").replace(/([\p{L})\]»”"])([,;:])(\p{L})/gu, "$1$2 $3").replace(/(\p{Ll}{2,}[.!?]["»”)]?)(\p{Lu})/gu, "$1 $2").replace(/([»”"])([.!?])(\p{Lu})/gu, "$1$2 $3");
+}
 function bioSplit(t){
   const out = [];
   t.split(/\n+/).forEach((p, pi) => { p = p.trim(); if (p) p.split(/(?<=[a-záéíóúüñ0-9)»”"][.!?]["»”)]?)\s+(?=[A-ZÁÉÍÓÚÜÑ¿¡"«“0-9])/).forEach(x => out.push({ s: x, pi })); });
@@ -1308,7 +1311,7 @@ async function wikiBio(name){
 }
 function renderActor(a, keep){
   const d = a.data;
-  const bioText = (a.wiki && a.wiki.text) || (d && d.bio) || "";
+  const bioText = fixPunct((a.wiki && a.wiki.text) || (d && d.bio) || "");
   if (d && !a.imgs) {
     const own0 = new Map();
     for (const x of LIB.movies) { const id = x.tmdb || (x.meta && x.meta.id); if (id) own0.set("movie" + id, x); }
@@ -1317,7 +1320,7 @@ function renderActor(a, keep){
     a.bgs = shuffled(d.works.filter(w => w.bd && own0.has(w.t + w.id) && !seen.has(w.bd) && seen.add(w.bd))).map(w => ({ bd: w.bd, item: own0.get(w.t + w.id), w }));
     a.imgs = a.bgs.map(x => x.bd);
   }
-  let h = `<button class="back" id="back">← Volver</button><div class="hero2">${slHTML([])}${a.bgs && a.bgs.length ? '<button class="apill" style="display:none"></button>' : ""}<div class="detail"><div class="poster">${a.photo ? `<img alt="" src="${IMG}w342${a.photo}">` : placeholder(a.name, "")}</div><div class="info">
+  let h = `<button class="back" id="back">← Volver</button><div class="hero2">${slHTML([])}${a.bgs && a.bgs.length ? '<button class="apill" style="display:none"></button>' : ""}<div class="detail"><div class="poster">${a.photo ? `<img alt="" src="${IMG}h632${a.photo}">` : placeholder(a.name, "")}</div><div class="info">
     <h1>${esc(a.name)}</h1>
     <div class="meta">${d ? esc([d.born ? "Nació el " + d.born : "", d.place || ""].filter(Boolean).join(" · ")) : ""}</div>
     <a class="btn ghost" href="https://www.themoviedb.org/person/${a.pid}" target="_blank" rel="noopener">Ver en TheMovieDB ↗</a>
@@ -1684,7 +1687,7 @@ $("#settings").addEventListener("click", e => { if (e.target.id === "settings") 
 function toast(m){ const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 3500); }
 
 /* ---------- Versión y actualización ---------- */
-const APP_VERSION = "2026-12-03 u";
+const APP_VERSION = "2026-12-03 v";
 async function checkUpdate(msgEl){
   const say = t => { if (msgEl) msgEl.textContent = t; };
   try {
