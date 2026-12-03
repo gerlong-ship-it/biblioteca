@@ -180,6 +180,9 @@ h2{font-size:20px;margin:26px 0 12px}
 .rail span.off{opacity:.25}.rail span:hover{color:#fff}
 .card{scroll-margin-top:84px}
 .bpanel{margin:10px 0}
+.asug{background:var(--panel2);border:1px solid #3a3d45;border-radius:8px;margin:2px 0 12px;max-height:260px;overflow:auto}
+.asug .sg{display:flex;align-items:center;gap:10px;padding:8px 12px;cursor:pointer}.asug .sg:hover,.asug .sg:active{background:#2c2f37}
+.asug .av{width:30px;height:30px;border-radius:50%;overflow:hidden;background:#101114;display:flex;align-items:center;justify-content:center;flex:0 0 30px;font-size:15px}.asug .av img{width:100%;height:100%;object-fit:cover}
 .hero2 .binfo{grid-template-columns:max-content 1fr max-content 1fr;gap:3px 22px;max-width:760px;font-size:13px;margin:8px 0;text-shadow:0 1px 6px rgba(0,0,0,.9)}
 .hero2 .binfo .bl{color:#b9bec7}
 .hero2 .baka{font-size:12px;margin:6px 0 2px}
@@ -900,6 +903,29 @@ main.addEventListener("click", e => {
   }
   brRerender();
 });
+function asugClose(){ main.querySelectorAll(".asug").forEach(x => x.remove()); }
+function asugShow(inp){
+  asugClose(); if (!PDRAFT || !PV) return;
+  const row = inp.closest(".crow"), toks = norm(inp.value).split(/\s+/).filter(Boolean); if (!toks.length) return;
+  const used = new Set(); main.querySelectorAll(".crow .cn").forEach(x => { if (x !== inp) used.add(akey(x.value)); });
+  const q = norm(inp.value).trim();
+  const list = [...actorIdx().values()].filter(a => !used.has(a.key) && toks.every(t => norm(a.name).includes(t))).sort((a, b) => (norm(b.name).startsWith(q) - norm(a.name).startsWith(q)) || a.name.localeCompare(b.name, "es", { sensitivity: "base" })).slice(0, 8);
+  if (!list.length) return;
+  const box = document.createElement("div"); box.className = "asug";
+  box.innerHTML = list.map(a => `<div class="sg" data-an="${esc(a.name)}" data-ap="${esc(a.photo || "")}"><span class="av">${a.photo ? `<img alt="" src="${esc(a.photo)}">` : "👤"}</span><span>${esc(a.name)}</span></div>`).join("");
+  row.after(box);
+}
+main.addEventListener("input", e => { const cn = e.target.closest(".crow .cn"); if (cn) asugShow(cn); });
+main.addEventListener("mousedown", e => { if (e.target.closest(".asug")) e.preventDefault(); });
+main.addEventListener("click", e => {
+  const sg = e.target.closest(".asug .sg"); if (!sg || !PDRAFT) return;
+  const box = sg.closest(".asug"), row = box.previousElementSibling; if (!row || !row.classList.contains("crow")) return;
+  const inp = row.querySelector(".cn"); inp.value = sg.dataset.an;
+  const c = PDRAFT.cast[+row.dataset.ci]; if (c) { c.n = sg.dataset.an; if (!c.p && sg.dataset.ap && !aphoto(c.n)) c.p = sg.dataset.ap; }
+  inp.dispatchEvent(new Event("change", { bubbles: true })); asugClose();
+}, true);
+main.addEventListener("focusin", e => { if (!e.target.closest(".asug") && !e.target.closest(".crow .cn")) asugClose(); });
+main.addEventListener("keydown", e => { if (e.key === "Escape") asugClose(); });
 main.addEventListener("change", e => {
   const cn = e.target.closest(".crow .cn"); if (cn && PDRAFT) { const row = cn.closest(".crow"), c = PDRAFT.cast[+row.dataset.ci]; if (c) { const av = row.querySelector(".av"), own = c.p, ph = own || aphoto(cn.value); av.innerHTML = ph ? `<img alt="" src="${esc(ph)}">` : "👤"; } }
 });
@@ -1699,7 +1725,7 @@ $("#settings").addEventListener("click", e => { if (e.target.id === "settings") 
 function toast(m){ const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 3500); }
 
 /* ---------- Versión y actualización ---------- */
-const APP_VERSION = "2026-12-03 a2";
+const APP_VERSION = "2026-12-03 a3";
 async function checkUpdate(msgEl){
   const say = t => { if (msgEl) msgEl.textContent = t; };
   try {
