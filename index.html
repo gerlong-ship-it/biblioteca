@@ -179,6 +179,7 @@ h2{font-size:20px;margin:26px 0 12px}
 .rail span{font-size:11px;font-weight:700;color:#b3b7bf;line-height:clamp(12px,2.9vh,18px);padding:0 9px;cursor:pointer}
 .rail span.off{opacity:.25}.rail span:hover{color:#fff}
 .card{scroll-margin-top:84px}
+.fsec{margin:26px 0 10px}
 .fv{position:absolute;right:6px;bottom:4px;z-index:3;font-size:20px;line-height:1;padding:6px;color:rgba(255,255,255,.55);text-shadow:0 1px 4px rgba(0,0,0,.8);cursor:pointer}
 .fv:hover{color:#fff}.fv.on{color:#ff5d7a}
 .favbtn.on{color:#ff5d7a}
@@ -1299,10 +1300,15 @@ function renderActor(a, keep){
     const all = d.works.slice().sort((x, y) => (+y.y || 0) - (+x.y || 0) || x.ti.localeCompare(y.ti));
     const mine = all.filter(w => own.has(w.t + w.id)).length;
     const list = a.only ? all.filter(w => own.has(w.t + w.id)) : all;
+    const sec = (title, t) => {
+      const allT = all.filter(w => w.t === t), mineT = allT.filter(w => own.has(w.t + w.id)).length, l = list.filter(w => w.t === t);
+      if (!l.length) return "";
+      return `<h2 class="fsec">${title} <span class="cs">(${allT.length} · <span style="color:var(--accent)">${mineT} en tu biblioteca</span>)</span></h2><div class="grid">${l.map(w => own.has(w.t + w.id) ? card(own.get(w.t + w.id)) : extCard(w)).join("")}</div>`;
+    };
     h += `<div class="fh"><h2 style="margin:0">Filmografía <span class="cs">(${all.length})</span> · En tu biblioteca <span class="cs" style="color:var(--accent)">(${mine})</span></h2>
       <label class="sw"><input type="checkbox" id="onlyOwn" ${a.only ? "checked" : ""}> Solo las que tengo</label></div>
       <p class="cs">En color: las que tienes y puedes reproducir. En blanco y negro: las que no tienes (al pulsarlas ves su ficha).</p>` +
-      (list.length ? `<div class="grid">${list.map(w => own.has(w.t + w.id) ? card(own.get(w.t + w.id)) : extCard(w)).join("")}</div>` : `<p class="cs">No tienes ninguna película o serie de ${esc(a.name)} en esta biblioteca.</p>`);
+      (list.length ? sec("Películas", "movie") + sec("Series", "tv") : `<p class="cs">No tienes ninguna película o serie de ${esc(a.name)} en esta biblioteca.</p>`);
   }
   main.innerHTML = h;
   $("#back").onclick = () => { stack.pop(); render(); };
@@ -1640,7 +1646,7 @@ $("#settings").addEventListener("click", e => { if (e.target.id === "settings") 
 function toast(m){ const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 3500); }
 
 /* ---------- Versión y actualización ---------- */
-const APP_VERSION = "2026-12-03 r";
+const APP_VERSION = "2026-12-03 s";
 async function checkUpdate(msgEl){
   const say = t => { if (msgEl) msgEl.textContent = t; };
   try {
@@ -2327,7 +2333,7 @@ function renderPersActor(item, keep){
     <h1>${esc(a.name)}</h1><div class="meta">${n} título${n === 1 ? "" : "s"} en Personal</div>
     ${a.bio ? `<div class="ov">${esc(a.bio)}</div>` : '<p class="cs">Sin biografía ni notas todavía. Pulsa «✏ Editar actor» para escribirlas.</p>'}
     <button class="btn ghost" data-pa="aedit">✏ Editar actor</button></div></div></div>
-    <h2>Títulos <span class="cs">(${n})</span></h2>${n ? `<div class="grid">${a.items.map(persCard).join("")}</div>` : '<p class="cs">Ninguno por ahora.</p>'}`;
+    ${n ? [["Películas", "movie"], ["Series", "series"]].map(([t, k]) => { const l = a.items.filter(x => x.kind === k); return l.length ? `<h2 class="fsec">${t} <span class="cs">(${l.length})</span></h2><div class="grid">${l.map(persCard).join("")}</div>` : ""; }).join("") : '<h2>Títulos <span class="cs">(0)</span></h2><p class="cs">Ninguno por ahora.</p>'}`;
   $("#back").onclick = () => { stack.pop(); render(); };
   const slA = main.querySelector(".hero2 .sl"); if (slA) slA._imgs = a.backdrops || [];
   mountSliders(main);
