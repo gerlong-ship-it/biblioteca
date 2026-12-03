@@ -900,6 +900,9 @@ main.addEventListener("click", e => {
   }
   brRerender();
 });
+main.addEventListener("change", e => {
+  const cn = e.target.closest(".crow .cn"); if (cn && PDRAFT) { const row = cn.closest(".crow"), c = PDRAFT.cast[+row.dataset.ci]; if (c) { const av = row.querySelector(".av"), own = c.p, ph = own || aphoto(cn.value); av.innerHTML = ph ? `<img alt="" src="${esc(ph)}">` : "👤"; } }
+});
 main.addEventListener("change", e => { const s = e.target.closest("select[data-brsort]"); if (!s || !BRD) return; BR[BRD.ctx].sort = s.value; BR[BRD.ctx].dir = s.value === "name" ? 1 : -1; brRerender(); });
 const railAt = e => { const el = document.elementFromPoint(e.clientX, e.clientY), b = el && el.closest && el.closest(".rail span[data-l]"); if (b) brJump(b.dataset.l); };
 main.addEventListener("pointerdown", e => { if (e.target.closest(".rail")) { e.preventDefault(); railAt(e); } });
@@ -1696,7 +1699,7 @@ $("#settings").addEventListener("click", e => { if (e.target.id === "settings") 
 function toast(m){ const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 3500); }
 
 /* ---------- Versión y actualización ---------- */
-const APP_VERSION = "2026-12-03 z";
+const APP_VERSION = "2026-12-03 a2";
 async function checkUpdate(msgEl){
   const say = t => { if (msgEl) msgEl.textContent = t; };
   try {
@@ -1989,7 +1992,7 @@ function renderPersDetail(item, keep){
       return `<button class="ep${pr && pr.done ? " seen" : ""}" data-play="${esc(e.id)}" title="${esc(e.title)}"${pct ? ` style="--pct:${pct}%"` : ""}>${pr && pr.done ? "✓ " : ""}${e.ep ? "Episodio " + e.ep : esc(e.title || "Episodio")}</button>`;
     }).join("")}</div></div>`;
   }
-  if (ed.cast && ed.cast.length) h += `<h2>Reparto</h2><div class="pills">${ed.cast.map(c => { const ph = aphoto(c.n) || c.p; return `<button class="pill" data-pa="actorOpen" data-k="${esc(akey(c.n))}" title="Ver la página de ${esc(c.n)}"><span class="av">${ph ? `<img alt="" src="${esc(ph)}">` : esc((c.n || "?")[0])}</span><span class="tx"><b>${esc(c.n)}</b><span>${esc(c.r || "")}</span></span></button>`; }).join("")}</div>`;
+  if (ed.cast && ed.cast.length) h += `<h2>Reparto</h2><div class="pills">${ed.cast.map(c => { const ph = c.p || aphoto(c.n); return `<button class="pill" data-pa="actorOpen" data-k="${esc(akey(c.n))}" title="Ver la página de ${esc(c.n)}"><span class="av">${ph ? `<img alt="" src="${esc(ph)}">` : esc((c.n || "?")[0])}</span><span class="tx"><b>${esc(c.n)}</b><span>${esc(c.r || "")}</span></span></button>`; }).join("")}</div>`;
   h += `<p class="cs" style="margin-top:20px">🔒 Ficha de Personal: datos puestos a mano, sin consultar TheMovieDB.</p><p class="cs" id="psyncline">${esc(PSYNC)}</p>`;
   main.innerHTML = h;
   $("#back").onclick = () => { stack.pop(); render(); };
@@ -2031,7 +2034,7 @@ function bgGallery(list, ctx){
     <p class="cs">Cada imagen se reduce sola (1280 px) para que ocupe poco. Con 10 fondos una ficha puede pesar unos 2 MB.</p></div>`;
 }
 function castRows(){
-  return PDRAFT.cast.map((c, i) => `<div class="crow" data-ci="${i}"><div class="av">${c.p ? `<img alt="" src="${esc(c.p)}">` : "👤"}</div><div class="cmid">
+  return PDRAFT.cast.map((c, i) => `<div class="crow" data-ci="${i}"><div class="av">${(c.p || aphoto(c.n)) ? `<img alt="" src="${esc(c.p || aphoto(c.n))}">` : "👤"}</div><div class="cmid">
     <input type="text" class="cn" placeholder="Nombre del actor" value="${esc(c.n)}"><input type="text" class="cr" placeholder="Papel (opcional)" value="${esc(c.r)}">
     <input type="text" class="cu" placeholder="Foto: dirección https://… (opcional)" value="${/^https?:/i.test(c.p) ? esc(c.p) : ""}" autocapitalize="off"></div>
     <div class="cbtn"><input type="file" accept="image/*" class="nfile" data-cfile="${i}"><button class="btn ghost" data-pa="cdel" data-i="${i}">✕</button></div></div>`).join("") || '<p class="cs">Todavía no hay actores.</p>';
