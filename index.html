@@ -13,7 +13,11 @@
 <title>Mi Biblioteca</title>
 <style>
 header{padding-top:calc(12px + env(safe-area-inset-top))!important}
-html.standalone header{padding-top:calc(12px + max(env(safe-area-inset-top), 24px))!important}
+html.standalone header{padding-top:calc(52px + env(safe-area-inset-top))!important}
+.vtop{padding-top:calc(14px + env(safe-area-inset-top))!important;background:linear-gradient(#000 0%,#000e 65%,#0000 100%)!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+html.standalone .vtop{padding-top:calc(44px + env(safe-area-inset-top))!important}
+.vtop .t{color:#fff;text-shadow:0 1px 3px #000}
+.vtop button{background:#2b2d33!important;border:1px solid #6a6e78!important;color:#fff!important;font-weight:600;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
 #vplayer{touch-action:none;overscroll-behavior:none}
 html.vopen,html.vopen body{overscroll-behavior:none;touch-action:none}
 @media (hover:none){#search{font-size:16px}.btn{padding:11px 18px}nav button{padding:10px 14px}}
@@ -1732,7 +1736,7 @@ $("#settings").addEventListener("click", e => { if (e.target.id === "settings") 
 function toast(m){ const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 3500); }
 
 /* ---------- Versión y actualización ---------- */
-const APP_VERSION = "2026-12-03 a4";
+const APP_VERSION = "2026-12-03 a5";
 async function checkUpdate(msgEl){
   const say = t => { if (msgEl) msgEl.textContent = t; };
   try {
