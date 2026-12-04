@@ -225,7 +225,7 @@ h2{font-size:20px;margin:26px 0 12px}
 .mini:hover{background:#343843}
 .pill .av{width:56px;height:56px;border-radius:50%;overflow:hidden;background:#15171b;display:grid;place-items:center;font-size:22px;color:var(--muted);flex:0 0 56px}
 .pill .av img{width:100%;height:100%;object-fit:cover}
-.pills.eq{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(var(--pw,300px),100%),var(--pw,300px)));gap:12px}.pills.eq .pill{min-width:0;max-width:none;width:100%;box-sizing:border-box}.pills.eq .pill b,.pills.eq .pill span{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}.psort{display:flex;align-items:center;gap:10px;margin:14px 0 2px;flex-wrap:wrap}.psort .gchips{display:inline-flex;gap:2px;background:#2a2c31;border-radius:30px;padding:4px}
+.pills.eq{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(var(--pw,300px),100%),var(--pw,300px)));gap:12px}.pills.eq .pill{min-width:0;max-width:none;width:100%;box-sizing:border-box}.pills.eq .pill .tx b,.pills.eq .pill .tx span{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}.psort{display:flex;align-items:center;gap:10px;margin:14px 0 2px;flex-wrap:wrap}.psort .gchips{display:inline-flex;gap:2px;background:#2a2c31;border-radius:30px;padding:4px}
 .pill .tx{min-width:0;color:var(--text);font-size:inherit}
 .pill b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pill span{display:block;font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -855,7 +855,7 @@ function peopleHTML(ctx, items, st){
   const all = peopleOf(items, kind), more = st.more || 200;
   if (st.psort === "az") all.sort((a, b) => a.name.localeCompare(b.name, "es", { sensitivity: "base" }));
   const subOf = p => p.n + (p.n > 1 ? " títulos" : " título") + " en tu biblioteca";
-  let pw = 300; try { const cx = (peopleHTML._c = peopleHTML._c || document.createElement("canvas").getContext("2d")); let w1 = 0, w2 = 0; for (const p of all) { cx.font = "bold 15px system-ui,sans-serif"; w1 = Math.max(w1, cx.measureText(p.name || "").width); cx.font = "12.5px system-ui,sans-serif"; w2 = Math.max(w2, cx.measureText(subOf(p)).width); } pw = Math.min(Math.ceil(Math.max(w1, w2)) + 115, 420); } catch(e) {}
+  let pw = 300; try { const cx = (peopleHTML._c = peopleHTML._c || document.createElement("canvas").getContext("2d")); let w1 = 0, w2 = 0; for (const p of all) { cx.font = "bold 15px system-ui,sans-serif"; w1 = Math.max(w1, cx.measureText(p.name || "").width); cx.font = "12.5px system-ui,sans-serif"; w2 = Math.max(w2, cx.measureText(subOf(p)).width); } pw = Math.ceil(Math.max(Math.min(w1, 200), w2)) + 112; } catch(e) {}
   const groups = kind === "dir" ? [["Directores", all]] : [["Actrices", all.filter(p => p.g === 1)], ["Actores", all.filter(p => p.g === 2)], ["Sin clasificar", all.filter(p => p.g !== 1 && p.g !== 2)]];
   let h = UPG.busy ? `<p class="cs" style="margin-top:14px">Reuniendo datos de tu biblioteca… <b id="upg">${UPG.done} de ${UPG.total}</b>. La primera vez tarda unos minutos.</p>` : "";
   if (!all.length) return h + (UPG.busy ? "" : '<p class="cs" style="margin-top:14px">Todavía no hay datos de reparto.</p>');
@@ -1825,7 +1825,7 @@ $("#settings").addEventListener("click", e => { if (e.target.id === "settings") 
 function toast(m){ const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 3500); }
 
 /* ---------- Versión y actualización ---------- */
-const APP_VERSION = "2026-12-04 a14";
+const APP_VERSION = "2026-12-04 a15";
 async function checkUpdate(msgEl){
   const say = t => { if (msgEl) msgEl.textContent = t; };
   try {
