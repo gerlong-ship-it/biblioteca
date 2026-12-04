@@ -226,6 +226,7 @@ h2{font-size:20px;margin:26px 0 12px}
 .pill .av{width:56px;height:56px;border-radius:50%;overflow:hidden;background:#15171b;display:grid;place-items:center;font-size:22px;color:var(--muted);flex:0 0 56px}
 .pill .av img{width:100%;height:100%;object-fit:cover}
 .pills.eq{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(var(--pw,300px),100%),var(--pw,300px)));gap:12px}.pills.eq .pill{min-width:0;max-width:none;width:100%;box-sizing:border-box}.pills.eq .pill .tx b,.pills.eq .pill .tx span{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}.psort{display:flex;align-items:center;gap:10px;margin:14px 0 2px;flex-wrap:wrap}.psort .gchips{display:inline-flex;gap:2px;background:#2a2c31;border-radius:30px;padding:4px}
+.castbox .cx{display:none}.castbox.all .cx{display:flex}.castbox.all .castall{display:none}.castall{cursor:pointer;justify-content:center}
 .pill .tx{min-width:0;color:var(--text);font-size:inherit}
 .pill b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pill span{display:block;font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -843,12 +844,12 @@ const withFav = (html, it, favs) => { const k = favKey(it); return html.replace(
 let UPG = { busy: false, done: 0, total: 0, ran: false };
 function peopleOf(items, kind){
   const m = new Map();
-  for (const x of items) { const mt = x.meta; if (!mt) continue; for (const c of (kind === "dir" ? mt.dirs : mt.cast) || []) { if (!c.id) continue; const e = m.get(c.id) || { id: c.id, name: c.n, photo: c.p || "", g: c.g || 0, n: 0 }; e.n++; if (!e.photo && c.p) e.photo = c.p; if (!e.g && c.g) e.g = c.g; m.set(c.id, e); } }
+  for (const x of items) { const mt = x.meta; if (!mt) continue; for (const c of (kind === "dir" ? mt.dirs : (mt.cast || []).slice(0, 20)) || []) { if (!c.id) continue; const e = m.get(c.id) || { id: c.id, name: c.n, photo: c.p || "", g: c.g || 0, n: 0 }; e.n++; if (!e.photo && c.p) e.photo = c.p; if (!e.g && c.g) e.g = c.g; m.set(c.id, e); } }
   return [...m.values()].sort((a, b) => b.n - a.n || a.name.localeCompare(b.name, "es", { sensitivity: "base" }));
 }
 async function upgradeMetas(items){
   if (UPG.ran || !getKey() || keyBad) return; UPG.ran = true; UPG.busy = true; UPG.total = items.length; UPG.done = 0;
-  const step = async x => { try { await ensureMeta(x); const m = x.meta; if (m && m.id && m.v !== 3) { const type = x.kind === "series" ? "tv" : "movie", d = await limit(() => tmdb(`/${type}/${m.id}`, { append_to_response: type === "tv" ? "credits,content_ratings" : "credits,release_dates" })); if (d) { const n = slim(d, type); await idbSet(metaKey(x), n); x.meta = n; } } } catch(e) {} UPG.done++; const el = $("#upg"); if (el) el.textContent = UPG.done + " de " + UPG.total; };
+  const step = async x => { try { await ensureMeta(x); const m = x.meta; if (m && m.id && (m.v || 0) < 3) { const type = x.kind === "series" ? "tv" : "movie", d = await limit(() => tmdb(`/${type}/${m.id}`, { append_to_response: type === "tv" ? "credits,aggregate_credits,content_ratings" : "credits,release_dates" })); if (d) { const n = slim(d, type); await idbSet(metaKey(x), n); x.meta = n; } } } catch(e) {} UPG.done++; const el = $("#upg"); if (el) el.textContent = UPG.done + " de " + UPG.total; };
   for (let i = 0; i < items.length; i += 20) await Promise.all(items.slice(i, i + 20).map(step));
   UPG.busy = false;
   if (BRD && !stack.length && view !== "home" && ["act", "dir"].includes((BR[BRD.ctx] || {}).tab)) render();
@@ -1013,7 +1014,7 @@ function renderDetail0(item, keep){
   if (item.kind === "ext") return renderExt(item, keep);
   let h = `<button class="back" id="back">← Volver</button>`;
   if (item.kind === "movie") {
-    const p = progOf(item.entry.path), m = effm(item);
+    castRefresh(item); const p = progOf(item.entry.path), m = effm(item);
     const bg = m && m.backdrop ? ` style="background-image:linear-gradient(rgba(16,17,20,.82),#101114),url(${IMG}w780${m.backdrop})"` : "";
     h += `<div class="hero2">${slHTML(m && m.backdrop ? [m.backdrop] : [])}<div class="detail"><div class="poster">${posterHTML(item, "")}</div><div class="info">
       <h1>${esc(m && m.title || item.title)}</h1>
@@ -1029,7 +1030,7 @@ function renderDetail0(item, keep){
     const seasons = [...new Set(item.eps.map(e => e.season))];
     if (item._season == null || !seasons.includes(item._season)) item._season = seasons[0];
     const next = continueList().find(x => x.item === item);
-    const m = effm(item), sd = item._seasons && item._seasons[item._season];
+    castRefresh(item); const m = effm(item), sd = item._seasons && item._seasons[item._season];
     const bg = m && m.backdrop ? ` style="background-image:linear-gradient(rgba(16,17,20,.82),#101114),url(${IMG}w780${m.backdrop})"` : "";
     h += `<div class="hero2">${slHTML(m && m.backdrop ? [m.backdrop] : [])}<div class="detail"><div class="poster">${posterHTML(item, "")}</div><div class="info">
       <h1>${esc(m && m.title || item.title)}</h1>${m ? metaBlock(m, item) : ""}<div class="meta">${esc(item.year ? item.year + " · " : "")}${seasons.length} temporada${seasons.length > 1 ? "s" : ""} · ${item.eps.length} episodios</div>
@@ -1303,7 +1304,11 @@ async function tmdb(path, params = {}){
   }
   throw new Error("busy");
 }
-const castOf = d => ((d.credits || {}).cast || []).slice(0, 14).map(c => ({ id: c.id, n: c.name, c: c.character, p: c.profile_path, g: c.gender || 0 }));
+const castOf = (d, type) => {
+  let l = (d.credits || {}).cast || [];
+  if (type === "tv" && ((d.aggregate_credits || {}).cast || []).length) l = d.aggregate_credits.cast.slice().sort((a, b) => (a.order == null ? 9999 : a.order) - (b.order == null ? 9999 : b.order)).map(c => ({ ...c, character: c.character || ((c.roles || [])[0] || {}).character }));
+  return l.slice(0, 60).map(c => ({ id: c.id, n: c.name, c: c.character, p: c.profile_path, g: c.gender || 0 }));
+};
 const dirsOf = (d, type) => (type === "movie" ? ((d.credits || {}).crew || []).filter(c => c.job === "Director") : (d.created_by || [])).map(c => ({ id: c.id, n: c.name, p: c.profile_path, g: c.gender || 0 }));
 function certOf(d, type){
   try {
@@ -1313,8 +1318,8 @@ function certOf(d, type){
   } catch(e) { return ""; }
 }
 function slim(d, type){
-  if (type === "movie") return { id: d.id, title: d.title, overview: d.overview, tagline: d.tagline, poster: d.poster_path, backdrop: d.backdrop_path, rating: d.vote_average, votes: d.vote_count, year: (d.release_date || "").slice(0, 4), runtime: d.runtime, genres: (d.genres || []).map(g => g.name), cast: castOf(d), director: ((d.credits || {}).crew || []).filter(c => c.job === "Director").map(c => c.name).join(", "), dirs: dirsOf(d, "movie"), cert: certOf(d, "movie"), v: 3 };
-  return { id: d.id, title: d.name, overview: d.overview, tagline: d.tagline, poster: d.poster_path, backdrop: d.backdrop_path, rating: d.vote_average, votes: d.vote_count, year: (d.first_air_date || "").slice(0, 4), runtime: (d.episode_run_time || [])[0], genres: (d.genres || []).map(g => g.name), cast: castOf(d), director: (d.created_by || []).map(c => c.name).join(", "), dirs: dirsOf(d, "tv"), cert: certOf(d, "tv"), v: 3, seasons: d.number_of_seasons };
+  if (type === "movie") return { id: d.id, title: d.title, overview: d.overview, tagline: d.tagline, poster: d.poster_path, backdrop: d.backdrop_path, rating: d.vote_average, votes: d.vote_count, year: (d.release_date || "").slice(0, 4), runtime: d.runtime, genres: (d.genres || []).map(g => g.name), cast: castOf(d, "movie"), director: ((d.credits || {}).crew || []).filter(c => c.job === "Director").map(c => c.name).join(", "), dirs: dirsOf(d, "movie"), cert: certOf(d, "movie"), v: 4 };
+  return { id: d.id, title: d.name, overview: d.overview, tagline: d.tagline, poster: d.poster_path, backdrop: d.backdrop_path, rating: d.vote_average, votes: d.vote_count, year: (d.first_air_date || "").slice(0, 4), runtime: (d.episode_run_time || [])[0], genres: (d.genres || []).map(g => g.name), cast: castOf(d, "tv"), director: (d.created_by || []).map(c => c.name).join(", "), dirs: dirsOf(d, "tv"), cert: certOf(d, "tv"), v: 4, seasons: d.number_of_seasons };
 }
 const metaKey = x => `meta2:${x.kind === "series" ? "tv" : "movie"}:${x.tmdb || x.title + "|" + x.year}:${getLang()}`;
 function ensureMeta(item){
@@ -1335,7 +1340,7 @@ function ensureMeta(item){
             id = r && r.results && r.results[0] && r.results[0].id;
           }
           if (!id) return { nf: true };
-          const d = await tmdb(`/${type}/${id}`, { append_to_response: type === "tv" ? "credits,content_ratings" : "credits,release_dates" });
+          const d = await tmdb(`/${type}/${id}`, { append_to_response: type === "tv" ? "credits,aggregate_credits,content_ratings" : "credits,release_dates" });
           return d ? slim(d, type) : { nf: true };
         });
         await idbSet(ck, m);
@@ -1364,7 +1369,9 @@ async function ensureSeason(item, n){
 }
 function castHTML(m){
   if (!m.cast || !m.cast.length) return "";
-  return `<h2>Reparto</h2><div class="pills">${m.cast.map(c => `<a class="pill" href="https://www.themoviedb.org/person/${c.id}" data-person="${c.id}" data-name="${esc(c.n)}" data-photo="${esc(c.p || "")}" title="Ver sus películas en tu biblioteca (Ctrl+clic: abrir en TheMovieDB)"><span class="av">${c.p ? `<img alt="" loading="lazy" src="${IMG}w185${c.p}">` : esc((c.n || "?")[0])}</span><span class="tx"><b>${esc(c.n)}</b><span>${esc(c.c || "")}</span></span></a>`).join("")}</div>`;
+  const N = 20, pill = (c, x) => `<a class="pill${x ? " cx" : ""}" href="https://www.themoviedb.org/person/${c.id}" data-person="${c.id}" data-name="${esc(c.n)}" data-photo="${esc(c.p || "")}" title="Ver sus películas en tu biblioteca (Ctrl+clic: abrir en TheMovieDB)"><span class="av">${c.p ? `<img alt="" loading="lazy" src="${IMG}w185${c.p}">` : esc((c.n || "?")[0])}</span><span class="tx"><b>${esc(c.n)}</b><span>${esc(c.c || "")}</span></span></a>`;
+  const more = m.cast.length - N;
+  return `<h2>Reparto</h2><div class="pills castbox">${m.cast.map((c, i) => pill(c, i >= N)).join("")}${more > 0 ? `<button type="button" class="pill castall" data-castall="1"><span class="tx"><b>Ver todos (+${more})</b></span></button>` : ""}</div>`;
 }
 async function ensurePerson(id){
   const ck = `person4:${id}:${getLang()}`;
@@ -1836,7 +1843,7 @@ $("#settings").addEventListener("click", e => { if (e.target.id === "settings") 
 function toast(m){ const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 3500); }
 
 /* ---------- Versión y actualización ---------- */
-const APP_VERSION = "2026-12-04 a18";
+const APP_VERSION = "2026-12-04 a19";
 async function checkUpdate(msgEl){
   const say = t => { if (msgEl) msgEl.textContent = t; };
   try {
@@ -2419,7 +2426,12 @@ async function ovrOpen(id){
     await ovrSave(); ov.remove(); toast("Guardado"); render();
   };
 }
-main.addEventListener("click", e => { const b = e.target.closest("[data-ovr]"); if (b) ovrOpen(b.dataset.ovr); });
+main.addEventListener("click", e => { const b = e.target.closest("[data-ovr]"); if (b) ovrOpen(b.dataset.ovr); const c = e.target.closest("[data-castall]"); if (c) { const bx = c.closest(".castbox"); if (bx) bx.classList.add("all"); } });
+function castRefresh(item){
+  const m = item.meta; if (!m || !m.id || (m.v || 0) >= 4 || item._up4 || !getKey() || keyBad) return; item._up4 = 1;
+  const type = item.kind === "series" ? "tv" : "movie";
+  limit(() => tmdb(`/${type}/${m.id}`, { append_to_response: type === "tv" ? "credits,aggregate_credits,content_ratings" : "credits,release_dates" })).then(async d => { if (!d) return; const n = slim(d, type); await idbSet(metaKey(item), n); item.meta = n; if (stack[stack.length - 1] === item) { const y = window.scrollY; render(); window.scrollTo(0, y); } }).catch(() => {});
+}
 idbGet("ovr:all").then(v => { if (v && typeof v === "object") { OVR = v; try { if (Object.keys(v).length && LIB && (LIB.movies.length || LIB.series.length)) render(); } catch(e) {} } }).catch(() => {});
 async function cfgInfo(){
   let per = "", st = "";
