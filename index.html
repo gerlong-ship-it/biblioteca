@@ -829,7 +829,7 @@ const favSet = () => { try { return new Set(JSON.parse(lsGet(FAVK) || "[]")); } 
 const brHash = t => { let h = 5381; for (const c of t) h = ((h * 33) ^ c.charCodeAt(0)) >>> 0; return h.toString(36); };
 const favKey = it => brHash(it.kind + "|" + (it.kind === "movie" ? it.entry.path : it.title));
 const itTitle = it => it.pers ? pT(it) : it.title;
-const itYear = it => String(it.pers ? pY(it) : it.year || "");
+const itYear = it => String(it.pers ? pY(it) : it.year || (it.meta && it.meta.year) || "");
 const itAdded = it => it.kind === "series" ? Math.max(0, ...it.eps.map(e => e.added || 0)) : (it.added || 0);
 const itGenres = it => ((it.pers ? it.ed && it.ed.genres : it.meta && it.meta.genres) || []).filter(Boolean);
 const ART = /^(the|a|an|el|la|los|las|un|una|le|les|il|der|die|das)\s+/;
@@ -875,7 +875,7 @@ function brHTML(ctx, items, cardFn, hyd){
   if (ctx !== "pers") tabs.push(["act", "Actores"], ["dir", "Directores"]);
   if (!tabs.some(t => t[0] === st.tab)) st.tab = "all";
   if (st.genre && !gens.has(st.genre)) st.genre = "";
-  const cmp = (a, b) => { let r; if (st.sort === "year") r = (parseInt(itYear(a)) || 0) - (parseInt(itYear(b)) || 0); else if (st.sort === "added") r = itAdded(a) - itAdded(b); else { const x = skey(itTitle(a)), y = skey(itTitle(b)); r = x < y ? -1 : x > y ? 1 : 0; } return r * st.dir || (skey(itTitle(a)) < skey(itTitle(b)) ? -1 : 1); };
+  const cmp = (a, b) => { let r; if (st.sort === "year") { const ya = parseInt(itYear(a)) || 0, yb = parseInt(itYear(b)) || 0; if (!ya !== !yb) return ya ? -1 : 1; r = ya - yb; } else if (st.sort === "added") r = itAdded(a) - itAdded(b); else { const x = skey(itTitle(a)), y = skey(itTitle(b)); r = x < y ? -1 : x > y ? 1 : 0; } return r * st.dir || (skey(itTitle(a)) < skey(itTitle(b)) ? -1 : 1); };
   let base = items;
   if (st.tab === "movies") base = items.filter(x => x.kind === "movie"); else if (st.tab === "series") base = items.filter(x => x.kind === "series");
   else if (st.tab === "fav") base = items.filter(x => favs.has(favKey(x)));
@@ -1825,7 +1825,7 @@ $("#settings").addEventListener("click", e => { if (e.target.id === "settings") 
 function toast(m){ const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 3500); }
 
 /* ---------- Versión y actualización ---------- */
-const APP_VERSION = "2026-12-04 a16";
+const APP_VERSION = "2026-12-04 a17";
 async function checkUpdate(msgEl){
   const say = t => { if (msgEl) msgEl.textContent = t; };
   try {
