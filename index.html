@@ -340,6 +340,12 @@ button.pill{font:inherit;text-align:left;cursor:pointer}
   <div class="btns"><button class="btn" id="keySave">Guardar y probar</button><button class="btn ghost" id="keyDel">Borrar clave</button><button class="btn ghost" id="setClose">Cerrar</button></div>
   <div id="setmsg" class="cs"></div>
   <p class="cs">La clave se guarda solo en este navegador, en tu ordenador. No se escribe en el archivo ni se envía a nadie salvo a TheMovieDB para pedir los datos. Los datos descargados se guardan en el navegador para no repetirlos.</p>
+  <div class="sec" id="cfgQuick"><h2 style="font-size:18px">📺 Pasar la configuración a otro aparato (tele, iPad…)</h2>
+  <p class="cs">Copia en un solo texto tu clave de TMDB, la conexión con Dropbox y tus carpetas de Dropbox, y pégalo en el otro aparato: ahí queda todo configurado sin repetir nada. <b style="color:#e8b84a">⚠ Ese texto contiene tus claves: trátalo como una contraseña (no lo compartas ni lo dejes en sitios públicos).</b></p>
+  <div class="btns"><button class="btn" id="cfgCopy">📋 Copiar configuración</button></div>
+  <textarea id="cfgOut" rows="3" readonly spellcheck="false" placeholder="Aquí aparece el texto copiado" style="width:100%;background:var(--panel2);border:1px solid #3a3d45;color:var(--text);padding:8px;border-radius:6px;margin-top:8px"></textarea>
+  <label>En el otro aparato, pega aquí la configuración<textarea id="cfgIn" rows="3" spellcheck="false" autocomplete="off" style="width:100%;background:var(--panel2);border:1px solid #3a3d45;color:var(--text);padding:8px;border-radius:6px"></textarea></label>
+  <div class="btns"><button class="btn ghost" id="cfgInGo">Importar configuración</button></div><div id="cfgQMsg" class="cs"></div></div>
   <div class="sec" id="cfgSec"><h2 style="font-size:18px">💾 Mi configuración (para no repetirla)</h2>
   <p class="cs" id="cfgInfo"></p>
   <p>Guarda tus carpetas de Dropbox, la conexión con Dropbox y la clave de TMDB en un texto <b>cifrado con una frase tuya</b>. Si alguna vez el navegador lo pierde todo, lo restauras de un clic. (Las carpetas del equipo no viajan; Personal tiene su propia copia.)</p>
@@ -1813,7 +1819,7 @@ $("#settings").addEventListener("click", e => { if (e.target.id === "settings") 
 function toast(m){ const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 3500); }
 
 /* ---------- Versión y actualización ---------- */
-const APP_VERSION = "2026-12-04 a11";
+const APP_VERSION = "2026-12-04 a12";
 async function checkUpdate(msgEl){
   const say = t => { if (msgEl) msgEl.textContent = t; };
   try {
@@ -2337,13 +2343,33 @@ async function cfgImport(){
   if (!pw) { m.textContent = "Escribe la frase de la copia."; return; } if (!t) { m.textContent = "Pega primero el texto de la copia."; return; }
   let rec; try { rec = JSON.parse(t); if (!rec.mbc || !rec.salt) throw 0; } catch(e) { m.textContent = "Ese texto no es una copia de configuración."; return; }
   let d; try { d = await pvOpen(await pvDerive(pw, rec.salt, rec.iter || 250000), rec); } catch(e) { m.textContent = "Frase incorrecta."; return; }
-  if (d.tmdb) { lsSet(KKEY, d.tmdb); lsSet(LKEY, d.lang || "es-ES"); }
-  if (d.dbxKey) lsSet(DK.key, d.dbxKey); if (d.dbxRef) lsSet(DK.ref, d.dbxRef);
-  const have = getSources(), add = (d.sources || []).filter(x => !have.some(h => h.type === "dropbox" && normFolder(h.path).toLowerCase() === normFolder(x.path).toLowerCase())).map(x => ({ ...x, id: newId(), label: uniqueLabelIn(have, x.label) }));
-  saveSources([...have, ...add]);
+  cfgApply(d);
   m.textContent = "✅ Restaurada. Recargando…"; setTimeout(() => location.reload(), 900);
 }
 $("#cfgExp").onclick = cfgExport; $("#cfgImp").onclick = cfgImport;
+function cfgApply(d){
+  if (d.tmdb) { lsSet(KKEY, d.tmdb); lsSet(LKEY, d.lang || "es-ES"); }
+  if (d.dbxKey) lsSet(DK.key, d.dbxKey); if (d.dbxRef) lsSet(DK.ref, d.dbxRef);
+  const have = getSources(), add = (d.sources || []).filter(x => x && x.type === "dropbox" && x.path && !have.some(h => h.type === "dropbox" && normFolder(h.path).toLowerCase() === normFolder(x.path).toLowerCase())).map(x => ({ ...x, id: newId(), label: uniqueLabelIn(have, x.label || "Dropbox") }));
+  saveSources([...have, ...add]); return add.length;
+}
+$("#cfgCopy").onclick = async () => {
+  const m = $("#cfgQMsg"), d = { v: 1, tmdb: getKey(), lang: getLang(), dbxKey: lsGet(DK.key), dbxRef: lsGet(DK.ref), sources: getSources().filter(x => x.type === "dropbox").map(x => ({ type: "dropbox", label: x.label, path: x.path, kind: x.kind })) };
+  if (!d.tmdb && !d.dbxRef && !d.sources.length) { m.textContent = "Aquí todavía no hay nada configurado que copiar."; return; }
+  const txt = "MBCFG1:" + b64(new TextEncoder().encode(JSON.stringify(d)));
+  $("#cfgOut").value = txt;
+  let copied = false; try { await navigator.clipboard.writeText(txt); copied = true; } catch(e) {}
+  if (!copied) { const o = $("#cfgOut"); o.focus(); o.select(); try { copied = document.execCommand("copy"); } catch(e) {} }
+  m.textContent = (copied ? "✅ Copiado. " : "Selecciona el texto de arriba y cópialo. ") + "Pégalo en el otro aparato en «Importar configuración». ⚠ Contiene tus claves: trátalo como una contraseña.";
+};
+$("#cfgInGo").onclick = () => {
+  const m = $("#cfgQMsg"), t = $("#cfgIn").value.replace(/\s+/g, "");
+  if (!t) { m.textContent = "Pega primero el texto de la configuración."; return; }
+  if (t.startsWith("{")) { m.textContent = "Ese texto es una copia cifrada: usa «Restaurar configuración» más abajo, con su frase."; return; }
+  let d; try { if (!t.startsWith("MBCFG1:")) throw 0; d = JSON.parse(new TextDecoder().decode(unb64(t.slice(7)))); if (!d || d.v !== 1) throw 0; } catch(e) { m.textContent = "Ese texto no es una configuración válida. Cópiala de nuevo completa."; return; }
+  const n = cfgApply(d);
+  m.textContent = "✅ Configuración importada" + (n ? " (" + n + " carpeta" + (n === 1 ? "" : "s") + " de Dropbox)" : "") + ". Recargando…"; $("#cfgIn").value = ""; setTimeout(() => location.reload(), 900);
+};
 async function cfgInfo(){
   let per = "", st = "";
   try { per = navigator.storage && navigator.storage.persisted ? (await navigator.storage.persisted()) : null; } catch(e) {}
