@@ -186,6 +186,7 @@ h2{font-size:20px;margin:26px 0 12px}
 .rail span{font-size:11px;font-weight:700;color:#b3b7bf;line-height:clamp(12px,2.9vh,18px);padding:0 9px;cursor:pointer}
 .rail span.off{opacity:.25}.rail span:hover{color:#fff}
 .card{scroll-margin-top:84px}
+.tile.tin{animation:tin .6s ease}@keyframes tin{from{opacity:0}to{opacity:1}}
 .hgrid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
 .hgrid .hero2.home{min-height:clamp(260px,calc((100vh - 150px)/2),440px)!important;padding:20px;margin:0}
 .hgrid .hc{max-width:none}
@@ -794,6 +795,7 @@ function render(){
   if (view === "home") {
     mountSliders(main);
     if (FEATS) FEATS.forEach((f, i) => { if (f.item.meta !== undefined) f._drawn = true; if (getKey()) tileLoad(f, i); });
+    startTiles();
   }
 }
 function renderWelcome(){
@@ -1587,13 +1589,32 @@ function tileRedraw(i){
   el.outerHTML = tileHTML(i); mountSliders(main);
   if (f.item.meta) ensureImages(f.item).then(imgs => { const e2 = $("#tile" + i + " .sl"); if (FEATS && FEATS[i] === f && e2 && e2._sl) e2._sl.add(imgs); });
 }
-function tileOther(i){
+function tileOther(i, quiet){
   if (!FEATS || !FEATS[i]) return;
-  const nf = pickFeatures(1, FEATS.map(f => f.item.id))[0]; if (!nf) return toast("No hay más películas para cambiar.");
-  FEATS[i] = nf; if (nf.item.meta !== undefined) nf._drawn = true;
-  const el = $("#tile" + i); if (el) { el.outerHTML = tileHTML(i); mountSliders(main); }
-  if (getKey()) tileLoad(nf, i);
+  const nf = pickFeatures(1, FEATS.map(f => f.item.id))[0]; if (!nf) { if (!quiet) toast("No hay más películas para cambiar."); return; }
+  const old = FEATS[i]; FEATS[i] = nf; if (nf.item.meta !== undefined) nf._drawn = true;
+  const el = $("#tile" + i), done = () => {
+    if (FEATS[i] !== nf) return;
+    const e2 = $("#tile" + i); if (!e2) return;
+    e2.outerHTML = tileHTML(i); const n2 = $("#tile" + i); if (n2) n2.classList.add("tin"); mountSliders(main);
+    if (getKey()) tileLoad(nf, i);
+  };
+  if (el && quiet) { el.style.transition = "opacity .5s"; el.style.opacity = "0"; setTimeout(done, 520); } else done();
 }
+let TILE_MS = 30000, TILE_T = [], TILE_HOV = -1, TILE_TOUCH = 0;
+function startTiles(){
+  TILE_T.forEach(clearTimeout); TILE_T.forEach(clearInterval); TILE_T = [];
+  if (!FEATS || view !== "home") return;
+  const tick = i => {
+    if (view !== "home" || query || stack.length || !FEATS || !$("#tile" + i)) return;
+    if (document.hidden || TILE_HOV === i || Date.now() < TILE_TOUCH) { TILE_T.push(setTimeout(() => tick(i), 3000)); return; }
+    tileOther(i, true);
+  };
+  FEATS.forEach((f, i) => TILE_T.push(setTimeout(() => { tick(i); TILE_T.push(setInterval(() => tick(i), TILE_MS)); }, TILE_MS + i * TILE_MS / 4)));
+}
+main.addEventListener("mouseover", e => { const t = e.target.closest && e.target.closest(".tile"); TILE_HOV = t ? +t.id.replace("tile", "") : -1; });
+main.addEventListener("mouseleave", () => { TILE_HOV = -1; });
+main.addEventListener("touchstart", e => { if (e.target.closest && e.target.closest(".tile")) TILE_TOUCH = Date.now() + 8000; }, { passive: true });
 function homeHTML(){
   if (!FEATS) FEATS = pickFeatures(4);
   if (!FEATS.length) return "";
@@ -1792,7 +1813,7 @@ $("#settings").addEventListener("click", e => { if (e.target.id === "settings") 
 function toast(m){ const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 3500); }
 
 /* ---------- Versión y actualización ---------- */
-const APP_VERSION = "2026-12-04 a8";
+const APP_VERSION = "2026-12-04 a9";
 async function checkUpdate(msgEl){
   const say = t => { if (msgEl) msgEl.textContent = t; };
   try {
