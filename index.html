@@ -1813,7 +1813,7 @@ $("#settings").addEventListener("click", e => { if (e.target.id === "settings") 
 function toast(m){ const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 3500); }
 
 /* ---------- Versión y actualización ---------- */
-const APP_VERSION = "2026-12-04 a10";
+const APP_VERSION = "2026-12-04 a11";
 async function checkUpdate(msgEl){
   const say = t => { if (msgEl) msgEl.textContent = t; };
   try {
@@ -2168,13 +2168,20 @@ function renderPersEdit(){
     <h3 style="margin:22px 0 4px">Reparto</h3><div id="e_cast">${castRows()}</div><button class="btn ghost" data-pa="addActor">+ Añadir actor</button>
     <div class="btns" style="margin-top:22px"><button class="btn" data-pa="save">💾 Guardar</button><button class="btn ghost" data-pa="cancel">Cancelar</button></div></div>`;
 }
+const httpU = u => /^https?:\/\//i.test(u || "");
+function pendingLinks(D, ctx){
+  D.backdrops = D.backdrops || [];
+  const one = (main.querySelector(`input[data-bgurl="${ctx}"]`) || {}).value || "", many = (main.querySelector(`textarea[data-bgmulti="${ctx}"]`) || {}).value || "";
+  for (const u of (one + "\n" + many).split(/\s+/).map(x => x.trim()).filter(httpU)) if (!D.backdrops.includes(u) && D.backdrops.length < BGMAX) D.backdrops.push(u);
+}
 function pedRead(){
   const d = PDRAFT, v = id => ($("#" + id) || {}).value || "";
+  main.querySelectorAll("input[data-url]").forEach(i => { const u = i.value.trim(); if (httpU(u)) d[i.dataset.url] = u; });
   d.title = v("e_title"); d.year = v("e_year"); d.rating = v("e_rating"); d.runtime = v("e_runtime"); d.tagline = v("e_tagline"); d.genres = v("e_genres"); d.overview = v("e_overview");
   main.querySelectorAll(".crow").forEach(r => { const c = d.cast[+r.dataset.ci]; if (!c) return; c.n = r.querySelector(".cn").value; c.r = r.querySelector(".cr").value; const u = r.querySelector(".cu").value.trim(); if (u && /^https?:\/\//i.test(u)) c.p = u; else if (!u && /^https?:/i.test(c.p)) c.p = ""; });
 }
 function pedSave(){
-  pedRead(); const d = PDRAFT, d0 = PDRAFT0 || {}, it = PEDITING, old = it.ed || {}, now = Date.now();
+  pedRead(); pendingLinks(PDRAFT, "p"); const d = PDRAFT, d0 = PDRAFT0 || {}, it = PEDITING, old = it.ed || {}, now = Date.now();
   const val = { title: d.title.trim(), year: d.year.trim(), rating: Math.min(10, Math.max(0, parseFloat(d.rating) || 0)), runtime: parseInt(d.runtime) || 0, tagline: d.tagline.trim(), genres: d.genres.split(",").map(x => x.trim()).filter(Boolean), overview: d.overview.trim(), poster: imgOk(d.poster) ? d.poster : "", backdrop: imgOk(d.backdrop) ? d.backdrop : "", backdrops: (d.backdrops || []).filter(imgOk).slice(0, BGMAX), cast: d.cast.filter(c => c.n.trim()).map(c => ({ n: c.n.trim(), r: c.r.trim(), p: imgOk(c.p) ? c.p : "" })) };
   const raw = (o, f) => f === "cast" || f === "backdrops" ? JSON.stringify(o[f] || []) : String(o[f] == null ? "" : o[f]);
   const out = { ...old }; out._f = { ...(old._f || {}) }; let any = false;
@@ -2471,7 +2478,7 @@ main.addEventListener("change", async e => {
     t.value = ""; return;
   }
   if (t.dataset.afile != null && ADRAFT) { try { actorRead(); ADRAFT.photo = await readImg(t.files[0], 360); render(); } catch(err) { toast("No pude leer esa imagen."); } return; }
-  if (t.dataset.aurl != null && ADRAFT) { actorRead(); const u = t.value.trim(); if (u && !/^https?:\/\//i.test(u)) { toast("La dirección debe empezar por http:// o https://"); return; } ADRAFT.photo = u; render(); return; }
+  if (t.dataset.aurl != null && ADRAFT) { actorRead(); const u = t.value.trim(); if (u && !/^https?:\/\//i.test(u)) { toast("La dirección debe empezar por http:// o https://"); return; } ADRAFT.photo = u; const pv = main.querySelector(".prev.poster"); if (pv) pv.innerHTML = u ? `<img alt="" src="${esc(u)}">` : "Sin foto"; return; }
   if (t.dataset.bgfiles) {
     const ctx = t.dataset.bgfiles, D = ctx === "p" ? PDRAFT : ADRAFT; if (!D) return;
     try {
@@ -2485,7 +2492,7 @@ main.addEventListener("change", async e => {
   if (!PDRAFT) return;
   try {
     if (t.dataset.file) { pedRead(); PDRAFT[t.dataset.file] = await readImg(t.files[0], t.dataset.file === "backdrop" ? 1400 : 520); renderPersEdit(); return; }
-    if (t.dataset.url) { pedRead(); const u = t.value.trim(); if (u && !/^https?:\/\//i.test(u)) { toast("La dirección debe empezar por http:// o https://"); return; } PDRAFT[t.dataset.url] = u; renderPersEdit(); return; }
+    if (t.dataset.url) { pedRead(); const u = t.value.trim(); if (u && !/^https?:\/\//i.test(u)) { toast("La dirección debe empezar por http:// o https://"); return; } PDRAFT[t.dataset.url] = u; const pv = main.querySelector(`.prev.${t.dataset.url}`); if (pv) pv.innerHTML = u ? `<img alt="" src="${esc(u)}">` : "Sin imagen"; return; }
     if (t.dataset.cfile != null) { pedRead(); PDRAFT.cast[+t.dataset.cfile].p = await readImg(t.files[0], 180); $("#e_cast").innerHTML = castRows(); return; }
   } catch(err) { toast("No pude leer esa imagen."); }
 });
@@ -2612,9 +2619,9 @@ function renderActorEdit(){
     <label>Biografía o notas<textarea id="a_bio" rows="7">${esc(d.bio)}</textarea></label>
     <div class="btns"><button class="btn" data-pa="asave">💾 Guardar</button><button class="btn ghost" data-pa="acancel">Cancelar</button></div></div>`;
 }
-function actorRead(){ ADRAFT.gender = ($("#a_gender") || { value: ADRAFT.gender || "" }).value; ADRAFT.name = ($("#a_name") || {}).value || ADRAFT.name; ADRAFT.bio = ($("#a_bio") || {}).value || ""; }
+function actorRead(){ const au = main.querySelector("input[data-aurl]"); if (au && httpU(au.value.trim())) ADRAFT.photo = au.value.trim(); ADRAFT.gender = ($("#a_gender") || { value: ADRAFT.gender || "" }).value; ADRAFT.name = ($("#a_name") || {}).value || ADRAFT.name; ADRAFT.bio = ($("#a_bio") || {}).value || ""; }
 function actorSave(){
-  actorRead(); const d = ADRAFT, oldKey = PAED.key;
+  actorRead(); pendingLinks(ADRAFT, "a"); const d = ADRAFT, oldKey = PAED.key;
   const name = d.name.trim() || oldKey, nk = akey(name);
   const idx = actorIdx(), target = nk !== oldKey ? idx.get(nk) : null, ex = PV.actors[nk] || {};
   const oldA = PV.actors[oldKey] || {}, now = Date.now(), d0 = ADRAFT0 || {};
