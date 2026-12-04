@@ -186,6 +186,14 @@ h2{font-size:20px;margin:26px 0 12px}
 .rail span{font-size:11px;font-weight:700;color:#b3b7bf;line-height:clamp(12px,2.9vh,18px);padding:0 9px;cursor:pointer}
 .rail span.off{opacity:.25}.rail span:hover{color:#fff}
 .card{scroll-margin-top:84px}
+.hgrid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.hgrid .hero2.home{min-height:clamp(260px,calc((100vh - 150px)/2),440px)!important;padding:20px;margin:0}
+.hgrid .hc{max-width:none}
+.hgrid .hc h1{font-size:clamp(20px,2.4vw,30px);margin:0 0 6px}
+.hgrid .hc .ov{-webkit-line-clamp:3;margin:8px 0 12px;font-size:14px}
+.hgrid .hc .btns .btn{padding:8px 14px;font-size:14px}
+@media (orientation:portrait) and (min-width:701px){.hgrid .hc h1{font-size:20px}.hgrid .hc .ov{font-size:12.5px;-webkit-line-clamp:3}.hgrid .hc .btns .btn{padding:7px 11px;font-size:13px}}
+@media (max-width:700px){.hgrid{grid-template-columns:1fr}.hgrid .hero2.home{min-height:clamp(300px,52vh,460px)!important}}
 .bpanel{margin:10px 0}
 .asug{background:var(--panel2);border:1px solid #3a3d45;border-radius:8px;margin:2px 0 12px;max-height:260px;overflow:auto}
 .asug .sg{display:flex;align-items:center;gap:10px;padding:8px 12px;cursor:pointer}.asug .sg:hover,.asug .sg:active{background:#2c2f37}
@@ -366,7 +374,7 @@ const IMAGE = /\.(jpe?g|png|webp|gif)$/i;
 const SUBS  = /\.(srt|vtt)$/i;
 const $ = s => document.querySelector(s);
 const main = $("#main");
-let FEAT = null, RAND = null, LIB = null, view = "home", query = "", stack = [];
+let FEAT = null, FEATS = null, RAND = null, LIB = null, view = "home", query = "", stack = [];
 let rootName = "lib";
 
 /* ---------- Progreso guardado (en este navegador) ---------- */
@@ -678,14 +686,14 @@ function build(entries, opt = {}){
   if (opt.refresh && old) {
     const om = new Map([...old.movies, ...old.series].map(x => [x.id, x]));
     for (const x of [...movies, ...series]) { const o = om.get(x.id); if (o) { x.meta = o.meta; x.imgs = o.imgs; x._seasons = o._seasons; x._mp = o._mp; x._season = o._season; } }
-    if (FEAT) { const n = findById(FEAT.item.id); if (n) { FEAT.item = n; if (FEAT.ep) FEAT.ep = findById(FEAT.ep.id); } else FEAT = null; }
+    if (FEATS) { FEATS = FEATS.map(f => { const n = findById(f.item.id); return n ? { item: n } : null; }).filter(Boolean); if (!FEATS.length) FEATS = null; }
     if (RAND) RAND = RAND.map(x => findById(x.id)).filter(Boolean);
     stack = oldStack.map(x => (x.kind === "actor" || x.kind === "ext") ? x : findById(x.id)).filter(Boolean);
     const t = stack[stack.length - 1];
     if (t) renderDetail(t, true); else render();
     return;
   }
-  FEAT = null; RAND = null;
+  FEAT = null; FEATS = null; RAND = null;
   stack = []; setView("home");
   if (!movies.length && !series.length && !albumList.length) toast("No encontré vídeos ni .strm en esa carpeta (revisé " + entries.length + " archivos).");
   else toast("Biblioteca cargada: " + movies.length + " películas, " + series.length + " series" + (albumList.length ? ", " + albumList.length + " álbumes" : "") + ".");
@@ -785,8 +793,7 @@ function render(){
   hydrateImages(main); if (view !== "home") brPost();
   if (view === "home") {
     mountSliders(main);
-    const f = FEAT; if (f && f.item.meta !== undefined) f._drawn = true;
-    if (f && getKey()) ensureMeta(f.item).then(m => { if (FEAT === f && m && !f._drawn) { f._drawn = true; refreshHero(); } else if (FEAT === f && m) ensureImages(f.item).then(imgs => { const e2 = $("#hero .sl"); if (e2 && e2._sl) e2._sl.add(imgs); }); });
+    if (FEATS) FEATS.forEach((f, i) => { if (f.item.meta !== undefined) f._drawn = true; if (getKey()) tileLoad(f, i); });
   }
 }
 function renderWelcome(){
@@ -1058,7 +1065,7 @@ main.addEventListener("change", e => {
 });
 main.addEventListener("click", e => {
   const ob = e.target.closest("button[data-other],button[data-reshuffle]");
-  if (ob) { if (ob.dataset.other) FEAT = pickFeatured(FEAT && FEAT.item.id); else RAND = null; render(); return; }
+  if (ob) { if (ob.dataset.other !== undefined) { tileOther(+ob.dataset.other); return; } RAND = null; render(); return; }
   const xb = e.target.closest("button[data-ext]");
   if (xb && EXT.has(xb.dataset.ext)) { stack.push(EXT.get(xb.dataset.ext)); render(); return; }
   const pa = e.target.closest("a[data-person]");
@@ -1551,51 +1558,46 @@ function addImgs(owner, imgs){
 }
 /* ---------- Inicio: cartelera con destacado ---------- */
 function shuffled(a){ const r = a.slice(); for (let i = r.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [r[i], r[j]] = [r[j], r[i]]; } return r; }
-function pickFeatured(exclude){
-  const c = continueList().filter(x => !exclude || x.item.id !== exclude);
-  if (c.length && !exclude) return { item: c[0].item, ep: c[0].ep };
-  const pool = LIB.movies.length ? LIB.movies : LIB.series;
-  const cand = pool.filter(x => x.id !== exclude); const list = cand.length ? cand : pool;
-  const it = list[Math.floor(Math.random() * list.length)];
-  return it ? { item: it } : null;
+function pickFeatures(n, exclude){
+  const ex = new Set(exclude || []);
+  let pool = LIB.movies.length >= 4 ? LIB.movies : LIB.movies.concat(LIB.series);
+  const cand = shuffled(pool.filter(x => !ex.has(x.id)));
+  return cand.slice(0, n).map(item => ({ item }));
 }
-function heroHTML(){
-  const f = FEAT; if (!f) return "";
-  const it = f.item, m = it.meta, tgt = f.ep || (it.kind === "series" ? it.eps[0] : it);
+function tileHTML(i){
+  const f = FEATS[i]; if (!f) return "";
+  const it = f.item, m = it.meta, tgt = it.kind === "series" ? it.eps[0] : it;
   const pr = progOf(tgt.entry.path), resume = pr && !pr.done && pr.t > 30;
   const bits = m ? [m.year || it.year, m.runtime ? m.runtime + " min" : "", (m.genres || []).slice(0, 3).join(", ")].filter(Boolean).join(" · ") : (it.year || "");
-  const h = hue(it.title);
-  return `<div class="hero2 home" id="hero" style="background:linear-gradient(140deg,hsl(${h} 35% 22%),#101114)">${slHTML(m && m.backdrop ? [m.backdrop] : [])}
-    <div class="hc"><div class="cs" style="letter-spacing:.12em;text-transform:uppercase;font-size:11px">${resume ? "Sigue donde lo dejaste" : "Destacado"}</div>
-    <h1>${esc((m && m.title) || it.title)}</h1><div class="meta">${esc(bits)}${m && m.rating ? ` · <span class="rate">★ ${m.rating.toFixed(1)}</span>` : ""}${f.ep ? ` · T${f.ep.season} E${f.ep.ep}` : ""}</div>
+  return `<div class="hero2 home tile" id="tile${i}" style="background:linear-gradient(140deg,hsl(${hue(it.title)} 35% 22%),#101114)">${slHTML(m && m.backdrop ? [m.backdrop] : [])}
+    <div class="hc"><h1>${esc((m && m.title) || it.title)}</h1><div class="meta">${esc(bits)}${m && m.rating ? ` · <span class="rate">★ ${m.rating.toFixed(1)}</span>` : ""}</div>
     ${m && m.overview ? `<div class="ov">${esc(m.overview)}</div>` : '<div class="ov"></div>'}
-    <div class="btns"><button class="btn" data-play="${esc(tgt.id)}">▶ ${resume ? "Continuar" : "Reproducir"}</button><button class="btn ghost" data-id="${esc(it.id)}">ℹ Más info</button><button class="btn ghost" data-other="1">🎲 Otra</button></div></div></div>`;
+    <div class="btns"><button class="btn" data-play="${esc(tgt.id)}">▶ ${resume ? "Continuar" : "Reproducir"}</button><button class="btn ghost" data-id="${esc(it.id)}">ℹ Más info</button><button class="btn ghost" data-other="${i}">🎲 Otra</button></div></div></div>`;
 }
-function refreshHero(){
-  const f = FEAT; if (!f || view !== "home" || query || stack.length) return;
-  const el = $("#hero"); if (!el) return;
-  el.outerHTML = heroHTML(); mountSliders(main);
-  const sl = $("#hero .sl"); if (f.item.meta) ensureImages(f.item).then(imgs => { const e2 = $("#hero .sl"); if (FEAT === f && e2 && e2._sl) e2._sl.add(imgs); });
+function tileLoad(f, i){
+  ensureMeta(f.item).then(m => {
+    if (!FEATS || FEATS[i] !== f || !m) return;
+    if (!f._drawn) { f._drawn = true; tileRedraw(i); }
+    else ensureImages(f.item).then(imgs => { const e2 = $("#tile" + i + " .sl"); if (FEATS && FEATS[i] === f && e2 && e2._sl) e2._sl.add(imgs); });
+  });
 }
-function addedList(){
-  const arr = [...LIB.movies.map(x => ({ x, t: x.added })), ...LIB.series.map(x => ({ x, t: Math.max(0, ...x.eps.map(e => e.added)) }))].filter(a => a.t > 0);
-  return arr.sort((a, b) => b.t - a.t).slice(0, 24).map(a => a.x);
+function tileRedraw(i){
+  const f = FEATS && FEATS[i]; if (!f || view !== "home" || query || stack.length) return;
+  const el = $("#tile" + i); if (!el) return;
+  el.outerHTML = tileHTML(i); mountSliders(main);
+  if (f.item.meta) ensureImages(f.item).then(imgs => { const e2 = $("#tile" + i + " .sl"); if (FEATS && FEATS[i] === f && e2 && e2._sl) e2._sl.add(imgs); });
+}
+function tileOther(i){
+  if (!FEATS || !FEATS[i]) return;
+  const nf = pickFeatures(1, FEATS.map(f => f.item.id))[0]; if (!nf) return toast("No hay más películas para cambiar.");
+  FEATS[i] = nf; if (nf.item.meta !== undefined) nf._drawn = true;
+  const el = $("#tile" + i); if (el) { el.outerHTML = tileHTML(i); mountSliders(main); }
+  if (getKey()) tileLoad(nf, i);
 }
 function homeHTML(){
-  if (!FEAT) FEAT = pickFeatured();
-  let h = heroHTML();
-  const c = continueList();
-  if (c.length) h += `<h2>Seguir viendo</h2><div class="row">${c.map(x => {
-    const it = x.item, pr = progOf((x.ep || it).entry.path), pct = pr && !pr.done ? pr.t / pr.d * 100 : 0;
-    const sub = x.ep ? `T${x.ep.season} · E${x.ep.ep} ${x.ep.title}` : (it.year || "");
-    return `<button class="card wide" data-play="${esc((x.ep || it).id)}"><div class="poster">${posterHTML(it, "")}${pct ? `<div class="bar"><i style="width:${pct}%"></i></div>` : ""}</div><div class="ct">${esc(it.title)}</div><div class="cs">${esc(sub)}</div></button>`;
-  }).join("")}</div>`;
-  const added = addedList();
-  if (added.length > 3) h += `<h2>Añadidas hace poco</h2><div class="row">${added.map(x => card(x)).join("")}</div>`;
-  if (!RAND) RAND = shuffled(LIB.movies.concat(LIB.series)).slice(0, 20);
-  if (RAND.length) h += `<h2>Para esta noche <button class="mini" data-reshuffle="1">🎲 Otras</button></h2><div class="row">${RAND.map(x => card(x)).join("")}</div>`;
-  if (LIB.series.length) h += `<h2>Series <span class="cs">(${LIB.series.length})</span></h2><div class="row">${LIB.series.slice(0, 30).map(x => card(x)).join("")}</div>`;
-  return h;
+  if (!FEATS) FEATS = pickFeatures(4);
+  if (!FEATS.length) return "";
+  return `<div class="hgrid">${FEATS.map((f, i) => tileHTML(i)).join("")}</div>`;
 }
 function metaBlock(m, item){
   const bits = [m.year || item.year, m.runtime ? m.runtime + " min" : "", m.seasons ? m.seasons + " temporada" + (m.seasons > 1 ? "s" : "") : ""].filter(Boolean).join(" · ");
@@ -1790,7 +1792,7 @@ $("#settings").addEventListener("click", e => { if (e.target.id === "settings") 
 function toast(m){ const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 3500); }
 
 /* ---------- Versión y actualización ---------- */
-const APP_VERSION = "2026-12-04 a7";
+const APP_VERSION = "2026-12-04 a8";
 async function checkUpdate(msgEl){
   const say = t => { if (msgEl) msgEl.textContent = t; };
   try {
