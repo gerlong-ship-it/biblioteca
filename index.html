@@ -169,7 +169,7 @@ h2{font-size:20px;margin:26px 0 12px}
 .hero2:not(.home){display:flex;flex-direction:column}
 .hcast{position:relative;z-index:3;margin:auto -28px -28px;padding:60px 28px 22px;background:linear-gradient(transparent,rgba(16,17,20,.92) 70%)}
 .hcast h2{margin:0 0 4px;text-shadow:0 2px 10px rgba(0,0,0,.9)}
-.hcast .pills{display:grid;grid-auto-flow:column;grid-template-rows:repeat(2,auto);grid-auto-columns:max-content;gap:10px 12px;overflow-x:auto;padding-bottom:6px;margin:6px 0 0;scrollbar-width:thin}
+.hcast .pills{display:grid;grid-auto-flow:column;grid-template-rows:repeat(2,auto);grid-auto-columns:max-content;gap:10px 12px;overflow-x:auto;padding-bottom:6px;margin:6px 0 0;scrollbar-width:none}
 .hcast .pill{background:rgba(30,32,38,.82);backdrop-filter:blur(4px)}
 .brwrap{margin-right:30px}
 .subnav{display:inline-flex;flex-wrap:wrap;gap:2px;background:#2a2c31;border-radius:30px;padding:4px;max-width:100%}
@@ -226,7 +226,7 @@ h2{font-size:20px;margin:26px 0 12px}
 .pill .av{width:56px;height:56px;border-radius:50%;overflow:hidden;background:#15171b;display:grid;place-items:center;font-size:22px;color:var(--muted);flex:0 0 56px}
 .pill .av img{width:100%;height:100%;object-fit:cover}
 .pills.eq{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(var(--pw,300px),100%),var(--pw,300px)));gap:12px}.pills.eq .pill{min-width:0;max-width:none;width:100%;box-sizing:border-box}.pills.eq .pill .tx b,.pills.eq .pill .tx span{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}.psort{display:flex;align-items:center;gap:10px;margin:14px 0 2px;flex-wrap:wrap}.psort .gchips{display:inline-flex;gap:2px;background:#2a2c31;border-radius:30px;padding:4px}
-.castbox .cx{display:none}.castbox.all .cx{display:flex}.castbox.all .castall{display:none}.castall{cursor:pointer;justify-content:center}
+.cwrap{position:relative}.hcast .pills::-webkit-scrollbar{display:none}.carr{position:absolute;top:50%;transform:translateY(-50%);width:46px;height:46px;border-radius:50%;border:0;background:#fff;color:#222;font-size:26px;line-height:1;cursor:pointer;box-shadow:0 2px 10px rgba(0,0,0,.6);z-index:4;display:none;padding:0 0 3px}.carr.l{left:-8px}.carr.r{right:-8px}.carr:hover{background:#e8e8e8}
 .pill .tx{min-width:0;color:var(--text);font-size:inherit}
 .pill b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pill span{display:block;font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -1369,9 +1369,7 @@ async function ensureSeason(item, n){
 }
 function castHTML(m){
   if (!m.cast || !m.cast.length) return "";
-  const N = 20, pill = (c, x) => `<a class="pill${x ? " cx" : ""}" href="https://www.themoviedb.org/person/${c.id}" data-person="${c.id}" data-name="${esc(c.n)}" data-photo="${esc(c.p || "")}" title="Ver sus películas en tu biblioteca (Ctrl+clic: abrir en TheMovieDB)"><span class="av">${c.p ? `<img alt="" loading="lazy" src="${IMG}w185${c.p}">` : esc((c.n || "?")[0])}</span><span class="tx"><b>${esc(c.n)}</b><span>${esc(c.c || "")}</span></span></a>`;
-  const more = m.cast.length - N;
-  return `<h2>Reparto</h2><div class="pills castbox">${m.cast.map((c, i) => pill(c, i >= N)).join("")}${more > 0 ? `<button type="button" class="pill castall" data-castall="1"><span class="tx"><b>Ver todos (+${more})</b></span></button>` : ""}</div>`;
+  return `<h2>Reparto</h2><div class="pills castbox">${m.cast.map(c => `<a class="pill" href="https://www.themoviedb.org/person/${c.id}" data-person="${c.id}" data-name="${esc(c.n)}" data-photo="${esc(c.p || "")}" title="Ver sus películas en tu biblioteca (Ctrl+clic: abrir en TheMovieDB)"><span class="av">${c.p ? `<img alt="" loading="lazy" src="${IMG}w185${c.p}">` : esc((c.n || "?")[0])}</span><span class="tx"><b>${esc(c.n)}</b><span>${esc(c.c || "")}</span></span></a>`).join("")}</div>`;
 }
 async function ensurePerson(id){
   const ck = `person4:${id}:${getLang()}`;
@@ -1534,7 +1532,11 @@ function heroCast(root){
     let h2 = hero.nextElementSibling;
     while (h2 && !(h2.tagName === "H2" && h2.textContent.trim() === "Reparto")) { if (h2.classList.contains("hero2")) return; h2 = h2.nextElementSibling; }
     const pills = h2 && h2.nextElementSibling; if (!pills || !pills.classList.contains("pills")) return;
-    const w = document.createElement("div"); w.className = "hcast"; w.appendChild(h2); w.appendChild(pills); hero.appendChild(w);
+    const w = document.createElement("div"); w.className = "hcast"; const cw = document.createElement("div"); cw.className = "cwrap"; w.appendChild(h2); w.appendChild(cw); cw.appendChild(pills); hero.appendChild(w);
+    const L = document.createElement("button"), R = document.createElement("button"); L.className = "carr l"; R.className = "carr r"; L.type = R.type = "button"; L.textContent = "‹"; R.textContent = "›"; L.setAttribute("aria-label", "Anteriores"); R.setAttribute("aria-label", "Siguientes"); cw.appendChild(L); cw.appendChild(R);
+    const upd = () => { L.style.display = pills.scrollLeft > 4 ? "block" : "none"; R.style.display = pills.scrollLeft + pills.clientWidth < pills.scrollWidth - 4 ? "block" : "none"; };
+    L.onclick = () => pills.scrollBy({ left: -pills.clientWidth * 0.8, behavior: "smooth" }); R.onclick = () => pills.scrollBy({ left: pills.clientWidth * 0.8, behavior: "smooth" });
+    pills.addEventListener("scroll", upd, { passive: true }); window.addEventListener("resize", upd); upd(); setTimeout(upd, 300); setTimeout(upd, 1500);
   });
 }
 function mountSliders(root){
@@ -1843,7 +1845,7 @@ $("#settings").addEventListener("click", e => { if (e.target.id === "settings") 
 function toast(m){ const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 3500); }
 
 /* ---------- Versión y actualización ---------- */
-const APP_VERSION = "2026-12-04 a19";
+const APP_VERSION = "2026-12-04 a20";
 async function checkUpdate(msgEl){
   const say = t => { if (msgEl) msgEl.textContent = t; };
   try {
@@ -2426,7 +2428,7 @@ async function ovrOpen(id){
     await ovrSave(); ov.remove(); toast("Guardado"); render();
   };
 }
-main.addEventListener("click", e => { const b = e.target.closest("[data-ovr]"); if (b) ovrOpen(b.dataset.ovr); const c = e.target.closest("[data-castall]"); if (c) { const bx = c.closest(".castbox"); if (bx) bx.classList.add("all"); } });
+main.addEventListener("click", e => { const b = e.target.closest("[data-ovr]"); if (b) ovrOpen(b.dataset.ovr); });
 function castRefresh(item){
   const m = item.meta; if (!m || !m.id || (m.v || 0) >= 4 || item._up4 || !getKey() || keyBad) return; item._up4 = 1;
   const type = item.kind === "series" ? "tv" : "movie";
