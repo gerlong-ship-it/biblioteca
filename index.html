@@ -739,15 +739,15 @@ async function hydrateImages(root){
   }
 }
 function card(item, opts = {}){
-  let sub = item.year || "", pct = 0, badge = "";
+  let sub = ovrOf(item) && ovrOf(item).year || item.year || "", pct = 0, badge = "";
   if (item.kind === "movie") { const p = progOf(item.entry.path); if (p) pct = p.done ? 100 : p.t / p.d * 100; }
-  if (item.kind === "series") { sub = (item.year ? item.year + " · " : "") + item.eps.length + " episodios"; const left = item.eps.filter(e => !(progOf(e.entry.path) || {}).done).length; if (left && left < item.eps.length) badge = left; }
+  if (item.kind === "series") { sub = ((ovrOf(item) && ovrOf(item).year || item.year) ? (ovrOf(item) && ovrOf(item).year || item.year) + " · " : "") + item.eps.length + " episodios"; const left = item.eps.filter(e => !(progOf(e.entry.path) || {}).done).length; if (left && left < item.eps.length) badge = left; }
   if (item.kind === "album") sub = item.artist || item.year;
   const nw = item.kind === "movie" ? item.newAt : item.kind === "series" ? Math.max(0, ...item.eps.map(e => e.newAt || 0)) : 0;
   const isNew = nw > 0 && Date.now() - nw < 7 * 864e5;
   return `<button class="card${item.kind === "album" ? " sq" : ""}" data-id="${esc(item.id)}">
     <div class="poster">${isNew ? '<span class="newtag">NUEVO</span>' : ""}${posterHTML(item, item.kind === "album" ? item.artist : "")}${pct ? `<div class="bar"><i style="width:${pct}%"></i></div>` : ""}${badge ? `<span class="badge">${badge}</span>` : ""}</div>
-    <div class="ct">${esc(item.title)}</div><div class="cs">${esc(sub)}</div></button>`;
+    <div class="ct">${esc(itTitle(item))}</div><div class="cs">${esc(sub)}</div></button>`;
 }
 function findById(id){
   if (PERS && id.startsWith("PA:")) return { kind: "pactor", pers: 1, id, key: id.slice(3) };
@@ -828,8 +828,12 @@ let BRD = null, BRTOK = 0;
 const favSet = () => { try { return new Set(JSON.parse(lsGet(FAVK) || "[]")); } catch(e) { return new Set(); } };
 const brHash = t => { let h = 5381; for (const c of t) h = ((h * 33) ^ c.charCodeAt(0)) >>> 0; return h.toString(36); };
 const favKey = it => brHash(it.kind + "|" + (it.kind === "movie" ? it.entry.path : it.title));
-const itTitle = it => it.pers ? pT(it) : it.title;
-const itYear = it => String(it.pers ? pY(it) : it.year || (it.meta && it.meta.year) || "");
+let OVR = {};
+const ovrOf = it => (it && !it.pers && OVR[it.id]) || null;
+const itTitle = it => it.pers ? pT(it) : ((ovrOf(it) || {}).title || it.title);
+function effm(it){ const o = ovrOf(it), m = it.meta; if (!o) return m; return { ...(m || { genres: [], cast: [] }), ...o }; }
+async function ovrSave(){ try { await idbSet("ovr:all", OVR); } catch(e) {} }
+const itYear = it => String(it.pers ? pY(it) : (ovrOf(it) || {}).year || it.year || (it.meta && it.meta.year) || "");
 const itAdded = it => it.kind === "series" ? Math.max(0, ...it.eps.map(e => e.added || 0)) : (it.added || 0);
 const itGenres = it => ((it.pers ? it.ed && it.ed.genres : it.meta && it.meta.genres) || []).filter(Boolean);
 const ART = /^(the|a|an|el|la|los|las|un|una|le|les|il|der|die|das)\s+/;
@@ -844,7 +848,7 @@ function peopleOf(items, kind){
 }
 async function upgradeMetas(items){
   if (UPG.ran || !getKey() || keyBad) return; UPG.ran = true; UPG.busy = true; UPG.total = items.length; UPG.done = 0;
-  const step = async x => { try { await ensureMeta(x); const m = x.meta; if (m && m.id && m.v !== 3) { const type = x.kind === "series" ? "tv" : "movie", d = await limit(() => tmdb(`/${type}/${m.id}`, { append_to_response: "credits" })); if (d) { const n = slim(d, type); await idbSet(metaKey(x), n); x.meta = n; } } } catch(e) {} UPG.done++; const el = $("#upg"); if (el) el.textContent = UPG.done + " de " + UPG.total; };
+  const step = async x => { try { await ensureMeta(x); const m = x.meta; if (m && m.id && m.v !== 3) { const type = x.kind === "series" ? "tv" : "movie", d = await limit(() => tmdb(`/${type}/${m.id}`, { append_to_response: type === "tv" ? "credits,content_ratings" : "credits,release_dates" })); if (d) { const n = slim(d, type); await idbSet(metaKey(x), n); x.meta = n; } } } catch(e) {} UPG.done++; const el = $("#upg"); if (el) el.textContent = UPG.done + " de " + UPG.total; };
   for (let i = 0; i < items.length; i += 20) await Promise.all(items.slice(i, i + 20).map(step));
   UPG.busy = false;
   if (BRD && !stack.length && view !== "home" && ["act", "dir"].includes((BR[BRD.ctx] || {}).tab)) render();
@@ -1009,14 +1013,14 @@ function renderDetail0(item, keep){
   if (item.kind === "ext") return renderExt(item, keep);
   let h = `<button class="back" id="back">← Volver</button>`;
   if (item.kind === "movie") {
-    const p = progOf(item.entry.path), m = item.meta;
+    const p = progOf(item.entry.path), m = effm(item);
     const bg = m && m.backdrop ? ` style="background-image:linear-gradient(rgba(16,17,20,.82),#101114),url(${IMG}w780${m.backdrop})"` : "";
     h += `<div class="hero2">${slHTML(m && m.backdrop ? [m.backdrop] : [])}<div class="detail"><div class="poster">${posterHTML(item, "")}</div><div class="info">
       <h1>${esc(m && m.title || item.title)}</h1>
       ${m ? metaBlock(m, item) : `<div class="meta">${esc(item.year)}</div>`}
       ${p && p.done ? '<div class="seen" style="margin-bottom:10px">✓ Vista</div>' : ""}
       <button class="btn" data-play="${esc(item.id)}">${p && !p.done && p.t > 30 ? "▶ Continuar (" + fmt(p.t) + ")" : "▶ Reproducir"}</button>
-      ${p && !p.done && p.t > 30 ? ` <button class="btn ghost" data-play="${esc(item.id)}" data-start="0">Desde el principio</button>` : ""}
+      ${p && !p.done && p.t > 30 ? ` <button class="btn ghost" data-play="${esc(item.id)}" data-start="0">Desde el principio</button>` : ""} <button class="btn ghost" data-ovr="${esc(item.id)}">✏ Editar</button>
       ${!m && getKey() && item.meta === undefined ? `<p class="cs" style="margin-top:18px">${item._err ? "No pude consultar TheMovieDB ahora. Vuelve a abrir la ficha en un momento." : "Buscando datos de la película…"}</p>` : ""}
       ${!m && !getKey() ? '<p class="cs" style="margin-top:18px">Para ver sinopsis y reparto, conecta TheMovieDB en <a href="#" onclick="openSettings();return false">⚙ Ajustes</a>.</p>' : ""}
       ${!m && getKey() && item.meta === null ? '<p class="cs" style="margin-top:18px">No encontré datos de esta película en TheMovieDB.</p>' : ""}
@@ -1025,11 +1029,11 @@ function renderDetail0(item, keep){
     const seasons = [...new Set(item.eps.map(e => e.season))];
     if (item._season == null || !seasons.includes(item._season)) item._season = seasons[0];
     const next = continueList().find(x => x.item === item);
-    const m = item.meta, sd = item._seasons && item._seasons[item._season];
+    const m = effm(item), sd = item._seasons && item._seasons[item._season];
     const bg = m && m.backdrop ? ` style="background-image:linear-gradient(rgba(16,17,20,.82),#101114),url(${IMG}w780${m.backdrop})"` : "";
     h += `<div class="hero2">${slHTML(m && m.backdrop ? [m.backdrop] : [])}<div class="detail"><div class="poster">${posterHTML(item, "")}</div><div class="info">
       <h1>${esc(m && m.title || item.title)}</h1>${m ? metaBlock(m, item) : ""}<div class="meta">${esc(item.year ? item.year + " · " : "")}${seasons.length} temporada${seasons.length > 1 ? "s" : ""} · ${item.eps.length} episodios</div>
-      ${(next || item.eps[0]) ? `<button class="btn" data-play="${esc((next ? next.ep : item.eps[0]).id)}">▶ ${next ? `Seguir: T${next.ep.season} E${next.ep.ep}` : "Empezar"}</button>` : ""}
+      ${(next || item.eps[0]) ? `<button class="btn" data-play="${esc((next ? next.ep : item.eps[0]).id)}">▶ ${next ? `Seguir: T${next.ep.season} E${next.ep.ep}` : "Empezar"}</button>` : ""} <button class="btn ghost" data-ovr="${esc(item.id)}">✏ Editar</button>
       <div class="seasons">${seasons.map(s => `<button data-season="${s}" class="${s === item._season ? "on" : ""}">${s === 0 ? "Especiales" : "Temporada " + s}</button>`).join("")}</div>
       </div></div></div>
       ${(() => {
@@ -1301,9 +1305,16 @@ async function tmdb(path, params = {}){
 }
 const castOf = d => ((d.credits || {}).cast || []).slice(0, 14).map(c => ({ id: c.id, n: c.name, c: c.character, p: c.profile_path, g: c.gender || 0 }));
 const dirsOf = (d, type) => (type === "movie" ? ((d.credits || {}).crew || []).filter(c => c.job === "Director") : (d.created_by || [])).map(c => ({ id: c.id, n: c.name, p: c.profile_path, g: c.gender || 0 }));
+function certOf(d, type){
+  try {
+    if (type === "tv") { const r = ((d.content_ratings || {}).results || []); const c = r.find(x => x.iso_3166_1 === "ES") || r.find(x => x.iso_3166_1 === "US"); return c ? c.rating || "" : ""; }
+    const r = ((d.release_dates || {}).results || []); const pick = cc => { const e = r.find(x => x.iso_3166_1 === cc); const c = e && (e.release_dates || []).find(y => y.certification); return c ? c.certification : ""; };
+    return pick("ES") || pick("US");
+  } catch(e) { return ""; }
+}
 function slim(d, type){
-  if (type === "movie") return { id: d.id, title: d.title, overview: d.overview, tagline: d.tagline, poster: d.poster_path, backdrop: d.backdrop_path, rating: d.vote_average, votes: d.vote_count, year: (d.release_date || "").slice(0, 4), runtime: d.runtime, genres: (d.genres || []).map(g => g.name), cast: castOf(d), director: ((d.credits || {}).crew || []).filter(c => c.job === "Director").map(c => c.name).join(", "), dirs: dirsOf(d, "movie"), v: 3 };
-  return { id: d.id, title: d.name, overview: d.overview, tagline: d.tagline, poster: d.poster_path, backdrop: d.backdrop_path, rating: d.vote_average, votes: d.vote_count, year: (d.first_air_date || "").slice(0, 4), runtime: (d.episode_run_time || [])[0], genres: (d.genres || []).map(g => g.name), cast: castOf(d), director: (d.created_by || []).map(c => c.name).join(", "), dirs: dirsOf(d, "tv"), v: 3, seasons: d.number_of_seasons };
+  if (type === "movie") return { id: d.id, title: d.title, overview: d.overview, tagline: d.tagline, poster: d.poster_path, backdrop: d.backdrop_path, rating: d.vote_average, votes: d.vote_count, year: (d.release_date || "").slice(0, 4), runtime: d.runtime, genres: (d.genres || []).map(g => g.name), cast: castOf(d), director: ((d.credits || {}).crew || []).filter(c => c.job === "Director").map(c => c.name).join(", "), dirs: dirsOf(d, "movie"), cert: certOf(d, "movie"), v: 3 };
+  return { id: d.id, title: d.name, overview: d.overview, tagline: d.tagline, poster: d.poster_path, backdrop: d.backdrop_path, rating: d.vote_average, votes: d.vote_count, year: (d.first_air_date || "").slice(0, 4), runtime: (d.episode_run_time || [])[0], genres: (d.genres || []).map(g => g.name), cast: castOf(d), director: (d.created_by || []).map(c => c.name).join(", "), dirs: dirsOf(d, "tv"), cert: certOf(d, "tv"), v: 3, seasons: d.number_of_seasons };
 }
 const metaKey = x => `meta2:${x.kind === "series" ? "tv" : "movie"}:${x.tmdb || x.title + "|" + x.year}:${getLang()}`;
 function ensureMeta(item){
@@ -1324,7 +1335,7 @@ function ensureMeta(item){
             id = r && r.results && r.results[0] && r.results[0].id;
           }
           if (!id) return { nf: true };
-          const d = await tmdb(`/${type}/${id}`, { append_to_response: "credits" });
+          const d = await tmdb(`/${type}/${id}`, { append_to_response: type === "tv" ? "credits,content_ratings" : "credits,release_dates" });
           return d ? slim(d, type) : { nf: true };
         });
         await idbSet(ck, m);
@@ -1633,7 +1644,7 @@ function homeHTML(){
   return `<div class="hgrid">${FEATS.map((f, i) => tileHTML(i)).join("")}</div>`;
 }
 function metaBlock(m, item){
-  const bits = [m.year || item.year, m.runtime ? m.runtime + " min" : "", m.seasons ? m.seasons + " temporada" + (m.seasons > 1 ? "s" : "") : ""].filter(Boolean).join(" · ");
+  const bits = [m.year || item.year, m.cert || "", m.runtime ? m.runtime + " min" : "", m.seasons ? m.seasons + " temporada" + (m.seasons > 1 ? "s" : "") : ""].filter(Boolean).join(" · ");
   return `${m.tagline ? `<div class="tag">${esc(m.tagline)}</div>` : ""}
     <div class="meta">${esc(bits)}${m.rating ? ` · <span class="rate">★ ${m.rating.toFixed(1)}</span>` : ""}</div>
     ${m.genres && m.genres.length ? `<div class="gen">${m.genres.map(g => `<span>${esc(g)}</span>`).join("")}</div>` : ""}
@@ -1825,7 +1836,7 @@ $("#settings").addEventListener("click", e => { if (e.target.id === "settings") 
 function toast(m){ const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 3500); }
 
 /* ---------- Versión y actualización ---------- */
-const APP_VERSION = "2026-12-04 a17";
+const APP_VERSION = "2026-12-04 a18";
 async function checkUpdate(msgEl){
   const say = t => { if (msgEl) msgEl.textContent = t; };
   try {
@@ -2377,6 +2388,39 @@ $("#cfgInGo").onclick = () => {
   const n = cfgApply(d);
   m.textContent = "✅ Configuración importada" + (n ? " (" + n + " carpeta" + (n === 1 ? "" : "s") + " de Dropbox)" : "") + ". Recargando…"; $("#cfgIn").value = ""; setTimeout(() => location.reload(), 900);
 };
+
+/* ---------- Editar ficha (con candados) ---------- */
+const OF = [["title", "Título", "text"], ["tagline", "Eslogan", "text"], ["overview", "Sinopsis", "area"], ["year", "Año", "text"], ["cert", "Clasificación parental", "text"]];
+const CERTS = ["G", "PG", "PG-13", "R", "NC-17", "TV-Y", "TV-G", "TV-PG", "TV-14", "TV-MA", "APTA", "TP", "7", "12", "16", "18"];
+async function ovrOpen(id){
+  const item = [...LIB.movies, ...LIB.series].find(x => x.id === id); if (!item) return;
+  try { await ensureMeta(item); } catch(e) {}
+  let m = item.meta || {};
+  if (m.id && m.cert === undefined && getKey() && !keyBad) { try { const type = item.kind === "series" ? "tv" : "movie", d = await tmdb(`/${type}/${m.id}`, { append_to_response: type === "tv" ? "content_ratings" : "release_dates" }); m = { ...m, cert: certOf(d, type) }; item.meta = m; await idbSet(metaKey(item), m); } catch(e) {} }
+  const o = OVR[id] || {}, base = { title: m.title || item.title || "", tagline: m.tagline || "", overview: m.overview || "", year: m.year || item.year || "", cert: m.cert || "" };
+  const ov = document.createElement("div"); ov.id = "ovrBox";
+  ov.style.cssText = "position:fixed;inset:0;z-index:300;background:rgba(0,0,0,.75);overflow:auto;padding:max(16px,env(safe-area-inset-top)) 16px 24px";
+  ov.innerHTML = `<div style="max-width:620px;margin:0 auto;background:#26282d;border-radius:12px;padding:18px 18px 22px"><h2 style="margin:0 0 4px">Editar: ${esc(base.title)}</h2><p class="cs" style="margin:0 0 14px">Los campos se rellenan solos desde TheMovieDB. Si escribes en uno, se cierra su candado 🔒 y ya no se vuelve a leer de TMDB. Abre el candado 🔓 para volver al valor de TMDB.</p>
+  ${OF.map(([k, l, t]) => `<div style="margin-bottom:12px"><label class="cs" style="display:block;margin-bottom:4px">${l}</label><div style="display:flex;gap:2px;align-items:stretch">${t === "area" ? `<textarea data-of="${k}" rows="6" style="flex:1;background:#34363c;color:#fff;border:0;border-radius:6px 0 0 6px;padding:9px;font:inherit"></textarea>` : `<input data-of="${k}" type="text" ${k === "cert" ? 'list="certList"' : ""} style="flex:1;min-width:0;background:#34363c;color:#fff;border:0;border-radius:6px 0 0 6px;padding:9px;font:inherit">`}<button type="button" data-lk="${k}" style="width:46px;border:0;background:#34363c;color:#fff;border-radius:0 6px 6px 0;font-size:18px;cursor:pointer"></button></div></div>`).join("")}
+  <datalist id="certList">${CERTS.map(c => `<option value="${c}">`).join("")}</datalist>
+  <div style="display:flex;gap:10px;margin-top:16px"><button class="btn" id="ovrSave" style="flex:1">Guardar</button><button class="btn ghost" id="ovrCancel">Cancelar</button></div></div>`;
+  document.body.appendChild(ov);
+  const lock = {};
+  const paint = k => { const b = ov.querySelector(`[data-lk=${k}]`); b.textContent = lock[k] ? "🔒" : "🔓"; b.title = lock[k] ? "Cerrado: se queda con lo que escribiste" : "Abierto: sigue lo que dice TMDB"; };
+  for (const [k] of OF) {
+    const inp = ov.querySelector(`[data-of=${k}]`); lock[k] = o[k] !== undefined; inp.value = lock[k] ? o[k] : base[k]; paint(k);
+    inp.addEventListener("input", () => { if (!lock[k]) { lock[k] = true; paint(k); } });
+    ov.querySelector(`[data-lk=${k}]`).onclick = () => { lock[k] = !lock[k]; if (!lock[k]) inp.value = base[k]; paint(k); };
+  }
+  ov.querySelector("#ovrCancel").onclick = () => ov.remove();
+  ov.querySelector("#ovrSave").onclick = async () => {
+    const n = {}; for (const [k] of OF) if (lock[k]) { let v = ov.querySelector(`[data-of=${k}]`).value.trim(); if (k === "year") v = v.replace(/\D/g, "").slice(0, 4); n[k] = v; }
+    if (Object.keys(n).length) OVR[id] = n; else delete OVR[id];
+    await ovrSave(); ov.remove(); toast("Guardado"); render();
+  };
+}
+main.addEventListener("click", e => { const b = e.target.closest("[data-ovr]"); if (b) ovrOpen(b.dataset.ovr); });
+idbGet("ovr:all").then(v => { if (v && typeof v === "object") { OVR = v; try { if (Object.keys(v).length && LIB && (LIB.movies.length || LIB.series.length)) render(); } catch(e) {} } }).catch(() => {});
 async function cfgInfo(){
   let per = "", st = "";
   try { per = navigator.storage && navigator.storage.persisted ? (await navigator.storage.persisted()) : null; } catch(e) {}
