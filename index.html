@@ -1819,7 +1819,7 @@ $("#settings").addEventListener("click", e => { if (e.target.id === "settings") 
 function toast(m){ const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 3500); }
 
 /* ---------- Versión y actualización ---------- */
-const APP_VERSION = "2026-12-04 a12";
+const APP_VERSION = "2026-12-04 a13";
 async function checkUpdate(msgEl){
   const say = t => { if (msgEl) msgEl.textContent = t; };
   try {
@@ -2350,17 +2350,18 @@ $("#cfgExp").onclick = cfgExport; $("#cfgImp").onclick = cfgImport;
 function cfgApply(d){
   if (d.tmdb) { lsSet(KKEY, d.tmdb); lsSet(LKEY, d.lang || "es-ES"); }
   if (d.dbxKey) lsSet(DK.key, d.dbxKey); if (d.dbxRef) lsSet(DK.ref, d.dbxRef);
-  const have = getSources(), add = (d.sources || []).filter(x => x && x.type === "dropbox" && x.path && !have.some(h => h.type === "dropbox" && normFolder(h.path).toLowerCase() === normFolder(x.path).toLowerCase())).map(x => ({ ...x, id: newId(), label: uniqueLabelIn(have, x.label || "Dropbox") }));
+  const have = getSources(), add = (d.sources || []).filter(x => x && x.type === "dropbox" && x.path && !have.some(h => h.type === "dropbox" && normFolder(h.path).toLowerCase() === normFolder(x.path).toLowerCase())).map(x => ({ type: "dropbox", path: x.path, kind: x.kind || "auto", id: newId(), label: uniqueLabelIn(have, x.label || "Dropbox") }));
   saveSources([...have, ...add]); return add.length;
 }
 $("#cfgCopy").onclick = async () => {
-  const m = $("#cfgQMsg"), d = { v: 1, tmdb: getKey(), lang: getLang(), dbxKey: lsGet(DK.key), dbxRef: lsGet(DK.ref), sources: getSources().filter(x => x.type === "dropbox").map(x => ({ type: "dropbox", label: x.label, path: x.path, kind: x.kind })) };
+  const m = $("#cfgQMsg"), d = { v: 1, tmdb: getKey(), lang: getLang(), dbxKey: lsGet(DK.key), dbxRef: lsGet(DK.ref), sources: getSources().map(x => x.type === "dropbox" ? { type: "dropbox", label: x.label, path: x.path, kind: x.kind } : { type: "dropbox", label: x.label, path: "/Emby/" + String(x.label || "").replace(/ \(\d+\)$/, ""), kind: x.kind, guess: 1 }) };
   if (!d.tmdb && !d.dbxRef && !d.sources.length) { m.textContent = "Aquí todavía no hay nada configurado que copiar."; return; }
   const txt = "MBCFG1:" + b64(new TextEncoder().encode(JSON.stringify(d)));
   $("#cfgOut").value = txt;
   let copied = false; try { await navigator.clipboard.writeText(txt); copied = true; } catch(e) {}
   if (!copied) { const o = $("#cfgOut"); o.focus(); o.select(); try { copied = document.execCommand("copy"); } catch(e) {} }
-  m.textContent = (copied ? "✅ Copiado. " : "Selecciona el texto de arriba y cópialo. ") + "Pégalo en el otro aparato en «Importar configuración». ⚠ Contiene tus claves: trátalo como una contraseña.";
+  const nl = d.sources.filter(x => x.guess).map(x => x.path), nd = d.sources.length - nl.length;
+  m.textContent = (copied ? "✅ Copiado. " : "Selecciona el texto de arriba y cópialo. ") + "Incluye " + nd + " carpeta" + (nd === 1 ? "" : "s") + " de Dropbox" + (nl.length ? " y " + nl.length + " carpeta" + (nl.length === 1 ? "" : "s") + " de este aparato, que he pasado a Dropbox suponiendo " + nl.join(", ") + " (si no son esas rutas, corrígelas luego en el otro aparato)" : "") + ". " + "Pégalo en el otro aparato en «Importar configuración». ⚠ Contiene tus claves: trátalo como una contraseña.";
 };
 $("#cfgInGo").onclick = () => {
   const m = $("#cfgQMsg"), t = $("#cfgIn").value.replace(/\s+/g, "");
