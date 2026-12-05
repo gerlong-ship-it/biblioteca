@@ -229,7 +229,7 @@ h2{font-size:20px;margin:26px 0 12px}
 .cwrap{position:relative}.hcast .pills::-webkit-scrollbar{display:none}.tech{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;margin:8px 0 12px;font-size:12.5px;color:#d0d4dc}.tech span{background:rgba(255,255,255,.08);border-radius:5px;padding:3px 8px}.tech b{color:#fff;font-weight:600}.tech .tbad{background:rgba(220,90,90,.28);color:#ffc9c9}.tech .twarn{background:none;color:#ffb4b4;padding:0}.tbtn{background:none;border:1px solid #555;color:#aeb2ba;border-radius:5px;font:inherit;padding:2px 8px;cursor:pointer}
 .scanbox{background:#26282d;border-radius:10px;padding:12px 14px;margin:12px 0;max-width:640px}.scanbar{height:8px;background:#3a3d44;border-radius:4px;margin:8px 0;overflow:hidden}.scanbar i{display:block;height:100%;background:var(--accent)}.epinfo .tech{margin:8px 0 0}
 .gl{cursor:pointer}.gl:hover{background:rgba(255,255,255,.28)!important}a.dl{color:var(--text);text-decoration:none;border-bottom:1px dotted #888}a.dl:hover{color:#fff;border-bottom-color:#fff}
-.faillist{margin:6px 0;font-size:12.5px}.faillist summary{cursor:pointer;color:#ffb4b4}.faillist .cs{max-height:220px;overflow:auto;margin-top:6px;line-height:1.5}
+.flink{display:block;margin:8px 0;background:rgba(220,90,90,.22);color:#ffd0d0;border:1px solid rgba(220,90,90,.5);border-radius:8px;padding:8px 12px;font:inherit;font-weight:600;cursor:pointer}.flink:hover{background:rgba(220,90,90,.35)}.faillist{margin:6px 0;font-size:12.5px}.faillist a{color:#fff}.faillist .cs{max-height:220px;overflow:auto;margin-top:6px;line-height:1.5}
 .carr{position:absolute;top:50%;transform:translateY(-50%);width:46px;height:46px;border-radius:50%;border:0;background:#fff;color:#222;font-size:26px;line-height:1;cursor:pointer;box-shadow:0 2px 10px rgba(0,0,0,.6);z-index:4;display:none;padding:0 0 3px}.carr.l{left:-8px}.carr.r{right:-8px}.carr:hover{background:#e8e8e8}
 .pill .tx{min-width:0;color:var(--text);font-size:inherit}
 .pill b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -1873,7 +1873,7 @@ $("#settings").addEventListener("click", e => { if (e.target.id === "settings") 
 function toast(m){ const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 3500); }
 
 /* ---------- Versión y actualización ---------- */
-const APP_VERSION = "2026-12-05 a28";
+const APP_VERSION = "2026-12-05 a29";
 async function checkUpdate(msgEl){
   const say = t => { if (msgEl) msgEl.textContent = t; };
   try {
@@ -2593,15 +2593,16 @@ const SCAN = { run: false, q: [], done: 0, total: 0, errs: 0, last: "", fail: 0 
 const itemFlag = x => x.kind === "movie" ? !!(x.entry && tBad(x.entry)) : x.kind === "series" ? x.eps.some(e => e.entry && tBad(e.entry)) : false;
 function scanEntries(){ const out = []; for (const m of LIB.movies) if (m.entry) out.push(m.entry); for (const sr of LIB.series) for (const e of sr.eps) if (e.entry) out.push(e.entry); return out; }
 const failOf = en => { const f = FAILS.get(en.path); return f && f.st === tStamp(en) ? f : null; };
-const titleOfPath = () => { const m = new Map(); for (const x of LIB.movies) if (x.entry) m.set(x.entry.path, itTitle(x)); for (const sr of LIB.series) for (const e of sr.eps) if (e.entry) m.set(e.entry.path, itTitle(sr) + " · T" + e.season + " E" + e.ep); return m; };
+const itemOfPath = () => { const m = new Map(); for (const x of LIB.movies) if (x.entry) m.set(x.entry.path, { it: x, t: itTitle(x) }); for (const sr of LIB.series) for (const e of sr.eps) if (e.entry) m.set(e.entry.path, { it: sr, t: itTitle(sr) + " · T" + e.season + " E" + e.ep }); return m; };
 function scanHTML(){
   const all = scanEntries(), known = all.filter(tKnown).length, tot = all.length, pct = tot ? Math.round(known / tot * 100) : 0;
   const fl = all.filter(failOf), tr = fl.filter(e => !techPerm(failOf(e).m)).length;
   let list = "";
-  if (fl.length) { const tt = titleOfPath(); list = `<details class="faillist"><summary>${fl.length} no se pudieron leer: ver cuáles y por qué</summary><div class="cs">${fl.slice(0, 150).map(e => `<div><b>${esc(tt.get(e.path) || e.path)}</b> — ${esc(techErr(failOf(e).m))}</div>`).join("")}${fl.length > 150 ? `<div>…y ${fl.length - 150} más.</div>` : ""}</div></details>`; }
+  if (fl.length && SCAN.showF) { const tt = itemOfPath(); list = `<div class="faillist"><div class="cs">${fl.slice(0, 200).map(e => { const o = tt.get(e.path); return `<div><a href="#" data-failopen="${esc(o ? o.it.id : "")}"><b>${esc(o ? o.t : e.path)}</b></a> — ${esc(techErr(failOf(e).m))}</div>`; }).join("")}${fl.length > 200 ? `<div>…y ${fl.length - 200} más.</div>` : ""}</div>${tr ? (SCAN.run ? `<p class="cs">Pausa el escaneo para poder reintentar los fallidos.</p>` : `<button class="btn ghost" data-scan="retry">↻ Reintentar fallidos (${tr})</button>`) : ""}</div>`; }
   return `<div class="scanbox" id="scanBox"><div><b>Escanear todas</b> <span class="cs">Lee la info técnica de cada archivo, poco a poco (2 a la vez), para llenar este filtro. Puedes pausar y seguir otro día: lo ya leído no se repite, y los que no se pueden leer se apartan.</span></div>
-  <div class="scanbar"><i style="width:${pct}%"></i></div><div class="cs" id="scanTxt">${known} de ${tot} leídos${fl.length ? " · " + fl.length + " no legibles" : ""}${SCAN.last ? " · " + esc(SCAN.last) : ""}</div>${list}
-  <div class="btns"><button class="btn" data-scan="${SCAN.run ? "pause" : "start"}">${SCAN.run ? "⏸ Pausar" : known && known + fl.length < tot ? "▶ Seguir escaneando" : "▶ Escanear todas"}</button>${!SCAN.run && tr ? ` <button class="btn ghost" data-scan="retry">↻ Reintentar fallidos (${tr})</button>` : ""}</div></div>`;
+  <div class="scanbar"><i style="width:${pct}%"></i></div><div class="cs" id="scanTxt">${known} de ${tot} leídos${SCAN.last ? " · " + esc(SCAN.last) : ""}</div>
+  ${fl.length ? `<button type="button" class="flink" data-scan="fails">⚠ ${fl.length} no legibles — ${SCAN.showF ? "ocultar lista ▲" : "ver cuáles y por qué ▼"}</button>` : ""}${list}
+  <div class="btns"><button class="btn" data-scan="${SCAN.run ? "pause" : "start"}">${SCAN.run ? "⏸ Pausar" : known && known + fl.length < tot ? "▶ Seguir escaneando" : "▶ Escanear todas"}</button></div></div>`;
 }
 function scanUI(){ const b = $("#scanBox"); if (b) { const op = b.querySelector("details") && b.querySelector("details").open; const w = document.createElement("div"); w.innerHTML = scanHTML(); if (op && w.querySelector("details")) w.querySelector("details").open = true; b.replaceWith(w.firstChild); } }
 async function scanRun(retry){
@@ -2618,7 +2619,7 @@ async function scanRun(retry){
         const m = (e && e.message) || "net", rec = { m, st: tStamp(en) }; FAILS.set(en.path, rec); idbSet("techfail:" + en.path, rec);
         if (!techPerm(m)) { consec++; if (consec >= 8) { SCAN.run = false; SCAN.last = "Paro: 8 fallos de conexión seguidos. " + techErr(m) + " Espera un rato y pulsa «Seguir»."; } }
       }
-      if (++tick % 5 === 0) { const t = $("#scanTxt"); if (t) { const all = scanEntries(); t.textContent = all.filter(tKnown).length + " de " + all.length + " leídos · " + all.filter(failOf).length + " no legibles"; } }
+      if (++tick % 5 === 0) scanUI();
       await new Promise(r => setTimeout(r, 250));
     }
   };
@@ -2626,7 +2627,7 @@ async function scanRun(retry){
   const wasRun = SCAN.run; SCAN.run = false; if (wasRun && i >= q.length) SCAN.last = "Terminado";
   if (BRD && BR[BRD.ctx] && BR[BRD.ctx].tab === "atv") brRerender(); else scanUI();
 }
-main.addEventListener("click", e => { const b = e.target.closest("[data-scan]"); if (!b) return; if (b.dataset.scan === "start") scanRun(); else if (b.dataset.scan === "retry") scanRun(true); else { SCAN.run = false; SCAN.last = "Pausado"; } });
+main.addEventListener("click", e => { const fo = e.target.closest("[data-failopen]"); if (fo) { e.preventDefault(); const it = findById(fo.dataset.failopen); if (it) { stack.push(it); render(); } return; } const b = e.target.closest("[data-scan]"); if (!b) return; if (b.dataset.scan === "start") scanRun(); else if (b.dataset.scan === "retry") scanRun(true); else if (b.dataset.scan === "fails") { SCAN.showF = !SCAN.showF; scanUI(); } else { SCAN.run = false; SCAN.last = "Pausado"; } });
 async function cfgInfo(){
   let per = "", st = "";
   try { per = navigator.storage && navigator.storage.persisted ? (await navigator.storage.persisted()) : null; } catch(e) {}
