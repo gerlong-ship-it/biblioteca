@@ -226,7 +226,8 @@ h2{font-size:20px;margin:26px 0 12px}
 .pill .av{width:56px;height:56px;border-radius:50%;overflow:hidden;background:#15171b;display:grid;place-items:center;font-size:22px;color:var(--muted);flex:0 0 56px}
 .pill .av img{width:100%;height:100%;object-fit:cover}
 .pills.eq{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(var(--pw,300px),100%),var(--pw,300px)));gap:12px}.pills.eq .pill{min-width:0;max-width:none;width:100%;box-sizing:border-box}.pills.eq .pill .tx b,.pills.eq .pill .tx span{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}.psort{display:flex;align-items:center;gap:10px;margin:14px 0 2px;flex-wrap:wrap}.psort .gchips{display:inline-flex;gap:2px;background:#2a2c31;border-radius:30px;padding:4px}
-.cwrap{position:relative}.hcast .pills::-webkit-scrollbar{display:none}.carr{position:absolute;top:50%;transform:translateY(-50%);width:46px;height:46px;border-radius:50%;border:0;background:#fff;color:#222;font-size:26px;line-height:1;cursor:pointer;box-shadow:0 2px 10px rgba(0,0,0,.6);z-index:4;display:none;padding:0 0 3px}.carr.l{left:-8px}.carr.r{right:-8px}.carr:hover{background:#e8e8e8}
+.cwrap{position:relative}.hcast .pills::-webkit-scrollbar{display:none}.tech{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;margin:8px 0 12px;font-size:12.5px;color:#d0d4dc}.tech span{background:rgba(255,255,255,.08);border-radius:5px;padding:3px 8px}.tech b{color:#fff;font-weight:600}.tech .tbad{background:rgba(220,90,90,.28);color:#ffc9c9}.tech .twarn{background:none;color:#ffb4b4;padding:0}.tbtn{background:none;border:1px solid #555;color:#aeb2ba;border-radius:5px;font:inherit;padding:2px 8px;cursor:pointer}
+.carr{position:absolute;top:50%;transform:translateY(-50%);width:46px;height:46px;border-radius:50%;border:0;background:#fff;color:#222;font-size:26px;line-height:1;cursor:pointer;box-shadow:0 2px 10px rgba(0,0,0,.6);z-index:4;display:none;padding:0 0 3px}.carr.l{left:-8px}.carr.r{right:-8px}.carr:hover{background:#e8e8e8}
 .pill .tx{min-width:0;color:var(--text);font-size:inherit}
 .pill b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pill span{display:block;font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -1014,11 +1015,12 @@ function renderDetail0(item, keep){
   if (item.kind === "ext") return renderExt(item, keep);
   let h = `<button class="back" id="back">← Volver</button>`;
   if (item.kind === "movie") {
-    castRefresh(item); const p = progOf(item.entry.path), m = effm(item);
+    castRefresh(item); setTimeout(() => techLoad(item), 0); const p = progOf(item.entry.path), m = effm(item);
     const bg = m && m.backdrop ? ` style="background-image:linear-gradient(rgba(16,17,20,.82),#101114),url(${IMG}w780${m.backdrop})"` : "";
     h += `<div class="hero2">${slHTML(m && m.backdrop ? [m.backdrop] : [])}<div class="detail"><div class="poster">${posterHTML(item, "")}</div><div class="info">
       <h1>${esc(m && m.title || item.title)}</h1>
       ${m ? metaBlock(m, item) : `<div class="meta">${esc(item.year)}</div>`}
+      <div class="tech" id="techBox" data-tid="${esc(item.id)}"></div>
       ${p && p.done ? '<div class="seen" style="margin-bottom:10px">✓ Vista</div>' : ""}
       <button class="btn" data-play="${esc(item.id)}">${p && !p.done && p.t > 30 ? "▶ Continuar (" + fmt(p.t) + ")" : "▶ Reproducir"}</button>
       ${p && !p.done && p.t > 30 ? ` <button class="btn ghost" data-play="${esc(item.id)}" data-start="0">Desde el principio</button>` : ""} <button class="btn ghost" data-ovr="${esc(item.id)}">✏ Editar</button>
@@ -1850,7 +1852,7 @@ $("#settings").addEventListener("click", e => { if (e.target.id === "settings") 
 function toast(m){ const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 3500); }
 
 /* ---------- Versión y actualización ---------- */
-const APP_VERSION = "2026-12-05 a21";
+const APP_VERSION = "2026-12-05 a22";
 async function checkUpdate(msgEl){
   const say = t => { if (msgEl) msgEl.textContent = t; };
   try {
@@ -2440,6 +2442,121 @@ function castRefresh(item){
   limit(() => tmdb(`/${type}/${m.id}`, { append_to_response: type === "tv" ? "credits,aggregate_credits,content_ratings" : "credits,release_dates" })).then(async d => { if (!d) return; const n = slim(d, type); await idbSet(metaKey(item), n); item.meta = n; if (stack[stack.length - 1] === item) { const y = window.scrollY; render(); window.scrollTo(0, y); } }).catch(() => {});
 }
 idbGet("ovr:all").then(v => { if (v && typeof v === "object") { OVR = v; try { if (Object.keys(v).length && LIB && (LIB.movies.length || LIB.series.length)) render(); } catch(e) {} } }).catch(() => {});
+
+/* ---------- Info técnica del archivo (como Emby) ---------- */
+const TECHLANG = { spa: "Spanish", es: "Spanish", eng: "English", en: "English", fre: "French", fra: "French", fr: "French", ger: "German", deu: "German", ita: "Italian", por: "Portuguese", jpn: "Japanese", chi: "Chinese", zho: "Chinese", rus: "Russian", cat: "Catalan", kor: "Korean" };
+const tlang = c => TECHLANG[(c || "").toLowerCase()] || (c && c !== "und" ? c : "");
+async function trng(url, a, b){
+  const r = await fetch(url, { headers: { Range: `bytes=${a}-${b}` }, referrerPolicy: "no-referrer" });
+  if (r.status !== 206) { try { r.body && r.body.cancel(); } catch(e) {} throw new Error(r.status === 200 ? "norange" : "http" + r.status); }
+  return new DataView(await r.arrayBuffer());
+}
+const fcc = (dv, o) => String.fromCharCode(dv.getUint8(o), dv.getUint8(o + 1), dv.getUint8(o + 2), dv.getUint8(o + 3));
+function mp4Boxes(dv, a, b){ const out = []; while (a + 8 <= b) { let sz = dv.getUint32(a), hd = 8; const t = fcc(dv, a + 4); if (sz === 1) { sz = Number(dv.getBigUint64(a + 8)); hd = 16; } else if (sz === 0) sz = b - a; if (sz < hd || a + sz > b) break; out.push({ t, a: a + hd, e: a + sz }); a += sz; } return out; }
+const mfind = (dv, bx, t) => mp4Boxes(dv, bx.a, bx.e).find(x => x.t === t);
+function mp4Parse(dv, moov){
+  const res = { v: null, a: [] };
+  for (const trak of mp4Boxes(dv, moov.a, moov.e).filter(x => x.t === "trak")) {
+    const mdia = mfind(dv, trak, "mdia"); if (!mdia) continue;
+    const mdhd = mfind(dv, mdia, "mdhd"), hdlr = mfind(dv, mdia, "hdlr"), minf = mfind(dv, mdia, "minf"), stbl = minf && mfind(dv, minf, "stbl"), stsd = stbl && mfind(dv, stbl, "stsd");
+    if (!hdlr || !stsd) continue;
+    const kind = fcc(dv, hdlr.a + 8); let ts = 0, dur = 0, lang = "";
+    if (mdhd) { const v1 = dv.getUint8(mdhd.a) === 1; ts = dv.getUint32(mdhd.a + (v1 ? 20 : 12)); dur = v1 ? Number(dv.getBigUint64(mdhd.a + 24)) : dv.getUint32(mdhd.a + 16); const l = dv.getUint16(mdhd.a + (v1 ? 32 : 20)); lang = String.fromCharCode(((l >> 10) & 31) + 96, ((l >> 5) & 31) + 96, (l & 31) + 96); }
+    const eo = stsd.a + 8, esz = dv.getUint32(eo), et = fcc(dv, eo + 4), eEnd = eo + esz;
+    if (kind === "vide") {
+      const w = dv.getUint16(eo + 32), h = dv.getUint16(eo + 34); let codec = et, prof = 0, bits = 8, level = 0;
+      for (const c of mp4Boxes(dv, eo + 86, eEnd)) {
+        if (c.t === "avcC") { codec = "H264"; prof = dv.getUint8(c.a + 1); level = dv.getUint8(c.a + 3); if (prof === 110) bits = 10; else if (prof === 122 || prof === 244) bits = 10; }
+        if (c.t === "hvcC") { codec = "HEVC"; prof = dv.getUint8(c.a + 1) & 31; bits = (dv.getUint8(c.a + 17) & 7) + 8; }
+      }
+      if (/^(hvc1|hev1)$/.test(et)) codec = "HEVC"; if (/^avc[13]$/.test(et)) codec = "H264";
+      let fps = 0; const stts = mfind(dv, stbl, "stts"); if (stts && ts && dur) { let n = 0; const c = dv.getUint32(stts.a + 4); for (let i = 0; i < c && stts.a + 8 + i * 8 + 8 <= stts.e; i++) n += dv.getUint32(stts.a + 8 + i * 8); fps = n / (dur / ts); }
+      if (!res.v) res.v = { w, h, codec, prof, bits, level, fps };
+    } else if (kind === "soun") {
+      const ch = dv.getUint16(eo + 24); let codec = et;
+      if (et === "mp4a") codec = "AAC"; else if (et === "ac-3") codec = "AC3"; else if (et === "ec-3") codec = "EAC3"; else if (/^(dtsc|dtsh|dtsl|dtse)$/.test(et)) codec = "DTS"; else if (et === "mlpa") codec = "TrueHD";
+      if (et === "ec-3") { const d = mp4Boxes(dv, eo + 36, eEnd).find(x => x.t === "dec3"); if (d && d.e - d.a >= 4) { const acmod = (dv.getUint8(d.a + 3) >> 1) & 7, lfe = dv.getUint8(d.a + 3) & 1; const n = [2, 1, 2, 3, 3, 4, 4, 5][acmod]; res.a.push({ codec, ch: n + lfe, lang: tlang(lang) }); continue; } }
+      res.a.push({ codec, ch, lang: tlang(lang) });
+    }
+  }
+  return res;
+}
+async function mp4Read(url){
+  let off = 0;
+  for (let i = 0; i < 24; i++) {
+    const h = await trng(url, off, off + 15); if (h.byteLength < 8) break;
+    let sz = h.getUint32(0); const t = fcc(h, 4); if (sz === 1 && h.byteLength >= 16) sz = Number(h.getBigUint64(8));
+    if (t === "moov") { if (sz > 40e6) throw new Error("big"); const dv = await trng(url, off, off + sz - 1); return mp4Parse(dv, { a: 8, e: dv.byteLength }); }
+    if (sz < 8) break; off += sz;
+  }
+  throw new Error("nomoov");
+}
+function mkvVint(dv, o, keep){ const b = dv.getUint8(o); let l = 1, m = 0x80; while (l <= 8 && !(b & m)) { l++; m >>= 1; } if (l > 8) return null; let v = keep ? b : b & (m - 1), unk = (b & (m - 1)) === m - 1 || false; for (let i = 1; i < l; i++) { const x = dv.getUint8(o + i); v = v * 256 + x; if (x !== 255) unk = false; } return { v, l, unk }; }
+function mkvKids(dv, a, b){ const out = []; while (a + 2 < b) { const id = mkvVint(dv, a, true); if (!id) break; const sz = mkvVint(dv, a + id.l, false); if (!sz) break; const ds = a + id.l + sz.l, de = sz.unk ? b : Math.min(ds + sz.v, b); out.push({ id: id.v, a: ds, e: de, trunc: ds + sz.v > b }); if (sz.v + ds > b) break; a = ds + sz.v; } return out; }
+const mkvNum = (dv, x) => { let v = 0; for (let i = x.a; i < x.e; i++) v = v * 256 + dv.getUint8(i); return v; };
+const mkvStr = (dv, x) => { let t = ""; for (let i = x.a; i < x.e; i++) { const c = dv.getUint8(i); if (!c) break; t += String.fromCharCode(c); } return t; };
+async function mkvRead(url){
+  const dv = await trng(url, 0, 524287);
+  const seg = mkvKids(dv, 0, dv.byteLength).find(x => x.id === 0x18538067); if (!seg) throw new Error("nomoov");
+  const tr = mkvKids(dv, seg.a, seg.e).find(x => x.id === 0x1654AE6B); if (!tr) throw new Error("nomoov");
+  const res = { v: null, a: [] };
+  for (const te of mkvKids(dv, tr.a, tr.e).filter(x => x.id === 0xAE)) {
+    const k = mkvKids(dv, te.a, te.e), g = id => k.find(x => x.id === id);
+    const type = g(0x83) ? mkvNum(dv, g(0x83)) : 0, cid = g(0x86) ? mkvStr(dv, g(0x86)) : "", lang = g(0x22B59C) ? mkvStr(dv, g(0x22B59C)) : "eng", cp = g(0x63A2);
+    if (type === 1) {
+      const vk = g(0xE0) ? mkvKids(dv, g(0xE0).a, g(0xE0).e) : [], w = (vk.find(x => x.id === 0xB0) ? mkvNum(dv, vk.find(x => x.id === 0xB0)) : 0), h = (vk.find(x => x.id === 0xBA) ? mkvNum(dv, vk.find(x => x.id === 0xBA)) : 0);
+      let codec = /AVC/.test(cid) ? "H264" : /HEVC/.test(cid) ? "HEVC" : cid.replace(/^V_/, ""), prof = 0, bits = 8, level = 0;
+      if (codec === "H264" && cp && cp.e - cp.a > 3) { prof = dv.getUint8(cp.a + 1); level = dv.getUint8(cp.a + 3); if ([110, 122, 244].includes(prof)) bits = 10; }
+      if (codec === "HEVC" && cp && cp.e - cp.a > 18) { prof = dv.getUint8(cp.a + 1) & 31; bits = (dv.getUint8(cp.a + 17) & 7) + 8; }
+      const dd = g(0x23E383) ? mkvNum(dv, g(0x23E383)) : 0;
+      if (!res.v) res.v = { w, h, codec, prof, bits, level, fps: dd ? 1e9 / dd : 0 };
+    } else if (type === 2) {
+      const ak = g(0xE1) ? mkvKids(dv, g(0xE1).a, g(0xE1).e) : [], c = ak.find(x => x.id === 0x9F);
+      const codec = /EAC3/.test(cid) ? "EAC3" : /AC3/.test(cid) ? "AC3" : /AAC/.test(cid) ? "AAC" : /DTS/.test(cid) ? "DTS" : /TRUEHD/.test(cid) ? "TrueHD" : cid.replace(/^A_/, "");
+      res.a.push({ codec, ch: c ? mkvNum(dv, c) : 0, lang: tlang(lang) });
+    }
+  }
+  return res;
+}
+async function techRead(url){
+  const h = await trng(url, 0, 15);
+  if (h.byteLength >= 8 && fcc(h, 4) === "ftyp") return mp4Read(url);
+  if (h.byteLength >= 4 && h.getUint32(0) === 0x1A45DFA3) return mkvRead(url);
+  throw new Error("fmt");
+}
+const H264P = { 66: "Baseline", 77: "Main", 88: "Extended", 100: "High", 110: "High 10", 122: "High 4:2:2", 244: "High 4:4:4" };
+function techHTML(t){
+  const bad = [], v = t.v;
+  const chs = n => ({ 1: "1.0", 2: "2.0", 3: "2.1", 6: "5.1", 7: "6.1", 8: "7.1" }[n] || (n ? n + "ch" : ""));
+  let h = "";
+  if (v) {
+    const res = v.w >= 3600 ? "4K" : v.w >= 1800 ? "1080p" : v.w >= 1200 ? "720p" : v.h + "p";
+    const pr = v.codec === "H264" ? H264P[v.prof] || "" : "", isBad = v.bits > 8 || v.codec === "HEVC";
+    if (v.bits > 8) bad.push("vídeo de " + v.bits + " bits"); if (v.codec === "HEVC") bad.push("vídeo HEVC");
+    h += `<span class="${isBad ? "tbad" : ""}"><b>Video</b> ${res} ${esc(v.codec)}${pr ? " " + pr : ""}${v.bits > 8 ? " · " + v.bits + " bits" : ""}${v.fps ? " · " + (Math.round(v.fps * 1000) / 1000) + " fps" : ""}</span>`;
+  }
+  for (const a of t.a) { const b2 = a.codec === "EAC3"; if (b2) bad.push("audio EAC3"); h += `<span class="${b2 ? "tbad" : ""}"><b>Audio</b> ${[a.lang, a.codec, chs(a.ch)].filter(Boolean).map(esc).join(" ")}</span>`; }
+  if (!h) h = "<span>Sin datos de pista</span>";
+  return h + (bad.length ? `<span class="twarn">⚠ Apple TV antiguo: no lee ${[...new Set(bad)].join(", ")}</span>` : "");
+}
+async function techLoad(item, force){
+  const box = $("#techBox"); if (!box || item.kind !== "movie" || !item.entry) return;
+  const key = "tech:" + item.entry.path; let t = force ? null : await idbGet(key);
+  const draw = html => { const b = $("#techBox"); if (b && b.dataset.tid === item.id) b.innerHTML = html + ` <button type="button" class="tbtn" data-tech="1">ℹ Info</button>`; };
+  if (t && t.v !== undefined) { draw(techHTML(t)); return; }
+  draw('<span class="cs">Leyendo info del archivo…</span>');
+  try {
+    if (!/\.strm$/i.test(item.entry.path)) throw new Error("local");
+    const txt = await textOf(item.entry), line = txt.replace(/^﻿/, "").split(/\r?\n/).map(x => x.trim()).find(x => x && !x.startsWith("#"));
+    if (!line || !/^https?:/i.test(line)) throw new Error("local");
+    t = await techRead(line);
+    await idbSet(key, t); draw(techHTML(t));
+  } catch(e) {
+    const m = e && e.message;
+    draw(`<span class="cs">${m === "norange" ? "Ese servidor no deja leer solo el principio del archivo." : m === "fmt" ? "Formato de archivo que no sé leer (solo MP4 y MKV)." : m === "nomoov" ? "No encontré los datos de pistas al principio del archivo." : m === "local" ? "Solo leo archivos con enlace web (.strm)." : "No pude leer el archivo desde el navegador (probablemente el servidor lo bloquea)."}</span>`);
+  }
+}
+document.addEventListener("click", e => { const b = e.target.closest("[data-tech]"); if (!b) return; const it = stack[stack.length - 1]; if (it) techLoad(it, true); });
 async function cfgInfo(){
   let per = "", st = "";
   try { per = navigator.storage && navigator.storage.persisted ? (await navigator.storage.persisted()) : null; } catch(e) {}
