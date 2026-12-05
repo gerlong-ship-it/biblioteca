@@ -1858,7 +1858,7 @@ $("#settings").addEventListener("click", e => { if (e.target.id === "settings") 
 function toast(m){ const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 3500); }
 
 /* ---------- Versión y actualización ---------- */
-const APP_VERSION = "2026-12-05 a24";
+const APP_VERSION = "2026-12-05 a25";
 async function checkUpdate(msgEl){
   const say = t => { if (msgEl) msgEl.textContent = t; };
   try {
@@ -2661,7 +2661,7 @@ main.addEventListener("click", async e => {
   if (a === "bpdel" || a === "bpsave") {
     const t = stack[stack.length - 1], key = t.key, a0 = actorIdx().get(key), now = Date.now();
     let babe = null;
-    if (a === "bpsave") { babe = babeParse(($("#bptxt") || {}).value); if (!babe) return toast("No encontré datos en ese texto. ¿Copiaste toda la página con Ctrl+A y Ctrl+C?"); }
+    if (a === "bpsave") { const txt = ($("#bptxt") || {}).value, nI = iafdParse(txt); babe = nI ? iafdMerge((PV.actors[key] || {}).babe, nI) : babeParse(txt); if (!babe) return toast("No encontré datos en ese texto. ¿Copiaste toda la página con Ctrl+A y Ctrl+C?"); }
     const old = PV.actors[key] || {}, rec = { ...old, _f: { ...(old._f || {}) } };
     if (!rec.name) rec.name = a0 ? a0.name : key;
     rec.babe = babe || { del: 1, info: [], at: now }; rec._f.babe = now; rec._t = now;
@@ -2774,7 +2774,7 @@ function renderPersActors(){
 }
 /* ---- datos de Babepedia: se pegan como texto (Ctrl+A, Ctrl+C en su página) y se extraen aquí, sin internet ---- */
 let PBP = false;
-const BLBL = { "born": "Nacimiento", "birthday": "Cumpleaños", "birthplace": "Lugar de nacimiento", "born in": "Lugar de nacimiento", "age": "Edad", "nationality": "Nacionalidad", "ethnicity": "Etnia", "height": "Altura", "weight": "Peso", "measurements": "Medidas", "hair color": "Pelo", "hair": "Pelo", "eye color": "Ojos", "eyes": "Ojos", "profession": "Profesión", "occupation": "Profesión", "years active": "Años en activo", "career start": "Inicio de carrera", "boobs": "Pecho", "breasts": "Pecho", "sign": "Signo", "star sign": "Signo", "zodiac": "Signo", "body type": "Tipo de cuerpo", "build": "Complexión", "piercings": "Piercings", "tattoos": "Tatuajes", "tattoo": "Tatuajes", "career status": "Estado profesional", "orientation": "Orientación", "birth name": "Nombre de nacimiento", "country": "País", "city": "Ciudad", "shoe size": "Talla de calzado", "dress size": "Talla de vestido", "pubic hair": "Vello púbico", "body hair": "Vello corporal", "bra/cup size": "Copa", "cup size": "Copa", "waist": "Cintura", "hips": "Caderas", "bust": "Busto", "blood type": "Grupo sanguíneo", "skin": "Piel", "hair length": "Largo del pelo", "hair style": "Peinado", "website": "Web", "instagram": "Instagram", "twitter": "Twitter", "onlyfans": "OnlyFans", "fake boobs": "Pecho", "natural boobs": "Pecho" };
+const BLBL = { "born": "Nacimiento", "birthday": "Cumpleaños", "birthplace": "Lugar de nacimiento", "born in": "Lugar de nacimiento", "age": "Edad", "nationality": "Nacionalidad", "ethnicity": "Etnia", "height": "Altura", "weight": "Peso", "measurements": "Medidas", "hair color": "Pelo", "hair colors": "Pelo", "hair": "Pelo", "website": "Web", "web": "Web", "eye color": "Ojos", "eyes": "Ojos", "profession": "Profesión", "occupation": "Profesión", "years active": "Años en activo", "career start": "Inicio de carrera", "boobs": "Pecho", "breasts": "Pecho", "sign": "Signo", "star sign": "Signo", "zodiac": "Signo", "body type": "Tipo de cuerpo", "build": "Complexión", "piercings": "Piercings", "tattoos": "Tatuajes", "tattoo": "Tatuajes", "career status": "Estado profesional", "orientation": "Orientación", "birth name": "Nombre de nacimiento", "country": "País", "city": "Ciudad", "shoe size": "Talla de calzado", "dress size": "Talla de vestido", "pubic hair": "Vello púbico", "body hair": "Vello corporal", "bra/cup size": "Copa", "cup size": "Copa", "waist": "Cintura", "hips": "Caderas", "bust": "Busto", "blood type": "Grupo sanguíneo", "skin": "Piel", "hair length": "Largo del pelo", "hair style": "Peinado", "website": "Web", "instagram": "Instagram", "twitter": "Twitter", "onlyfans": "OnlyFans", "fake boobs": "Pecho", "natural boobs": "Pecho" };
 const BKNOWN = new Set([...Object.keys(BLBL), "also known as", "aka"]);
 function babeParse(txt){
   const lines = String(txt || "").replace(/\r/g, "").split("\n").map(l => l.replace(/[ \t]+/g, " ").replace(/ {2,}/g, " ").trim()).filter(Boolean);
@@ -2804,7 +2804,7 @@ const BMES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "a
 const BPAIS = { "czech republic": "República Checa", "czechia": "Chequia", "united states": "Estados Unidos", "usa": "EE. UU.", "united kingdom": "Reino Unido", "uk": "Reino Unido", "england": "Inglaterra", "spain": "España", "germany": "Alemania", "france": "Francia", "italy": "Italia", "russia": "Rusia", "ukraine": "Ucrania", "hungary": "Hungría", "poland": "Polonia", "romania": "Rumanía", "slovakia": "Eslovaquia", "netherlands": "Países Bajos", "brazil": "Brasil", "mexico": "México", "canada": "Canadá", "japan": "Japón", "sweden": "Suecia", "switzerland": "Suiza", "belgium": "Bélgica", "latvia": "Letonia", "lithuania": "Lituania", "belarus": "Bielorrusia", "denmark": "Dinamarca", "norway": "Noruega", "finland": "Finlandia", "greece": "Grecia", "turkey": "Turquía", "ireland": "Irlanda", "moldova": "Moldavia", "kazakhstan": "Kazajistán", "thailand": "Tailandia", "philippines": "Filipinas", "croatia": "Croacia", "slovenia": "Eslovenia", "bulgaria": "Bulgaria", "serbia": "Serbia", "austria": "Austria", "portugal": "Portugal", "colombia": "Colombia", "argentina": "Argentina", "venezuela": "Venezuela", "cuba": "Cuba", "australia": "Australia", "china": "China" };
 const BNAC = { czech: "Checa", american: "Estadounidense", british: "Británica", english: "Inglesa", spanish: "Española", german: "Alemana", french: "Francesa", italian: "Italiana", russian: "Rusa", ukrainian: "Ucraniana", hungarian: "Húngara", polish: "Polaca", romanian: "Rumana", slovak: "Eslovaca", dutch: "Neerlandesa", brazilian: "Brasileña", colombian: "Colombiana", argentinian: "Argentina", argentine: "Argentina", mexican: "Mexicana", canadian: "Canadiense", japanese: "Japonesa", chinese: "China", swedish: "Sueca", swiss: "Suiza", austrian: "Austriaca", belgian: "Belga", portuguese: "Portuguesa", latvian: "Letona", lithuanian: "Lituana", bulgarian: "Búlgara", serbian: "Serbia", croatian: "Croata", slovenian: "Eslovena", belarusian: "Bielorrusa", venezuelan: "Venezolana", cuban: "Cubana", australian: "Australiana", danish: "Danesa", norwegian: "Noruega", finnish: "Finlandesa", greek: "Griega", turkish: "Turca", irish: "Irlandesa", moldovan: "Moldava", kazakh: "Kazaja", thai: "Tailandesa", filipino: "Filipina" };
 const BETN = { "caucasian": "Caucásica", "white": "Blanca", "white / caucasian": "Caucásica", "latina": "Latina", "latin": "Latina", "hispanic": "Hispana", "asian": "Asiática", "black": "Negra", "black / african american": "Afroamericana", "ebony": "Negra", "middle eastern": "Oriente Medio", "native american": "Nativa americana", "mixed": "Mixta", "mediterranean": "Mediterránea" };
-const BPELO = { "brown": "Castaño", "brunette": "Castaño", "blonde": "Rubio", "black": "Negro", "red": "Pelirrojo", "redhead": "Pelirrojo", "auburn": "Caoba", "grey": "Gris", "gray": "Gris", "dark": "Oscuro", "light brown": "Castaño claro", "dark brown": "Castaño oscuro", "dark blonde": "Rubio oscuro", "light blonde": "Rubio claro", "platinum": "Platino", "ginger": "Pelirrojo", "pink": "Rosa", "blue": "Azul" };
+const BPELO = { "brown": "Castaño", "brunette": "Castaño", "blonde": "Rubio", "blond": "Rubio", "strawberry blond": "Rubio fresa", "strawberry blonde": "Rubio fresa", "black": "Negro", "red": "Pelirrojo", "redhead": "Pelirrojo", "auburn": "Caoba", "grey": "Gris", "gray": "Gris", "dark": "Oscuro", "light brown": "Castaño claro", "dark brown": "Castaño oscuro", "dark blonde": "Rubio oscuro", "light blonde": "Rubio claro", "platinum": "Platino", "ginger": "Pelirrojo", "pink": "Rosa", "blue": "Azul" };
 const BOJOS = { "brown": "Marrones", "hazel": "Avellana", "blue": "Azules", "green": "Verdes", "grey": "Grises", "gray": "Grises", "black": "Negros", "blue-green": "Azul verdoso", "green-brown": "Verde marrón", "amber": "Ámbar", "dark": "Oscuros", "dark brown": "Marrón oscuro", "light brown": "Marrón claro" };
 const BSIGNO = { aries: "Aries", taurus: "Tauro", gemini: "Géminis", cancer: "Cáncer", leo: "Leo", virgo: "Virgo", libra: "Libra", scorpio: "Escorpio", sagittarius: "Sagitario", capricorn: "Capricornio", aquarius: "Acuario", pisces: "Piscis" };
 function babeMap(v, map){
@@ -2816,6 +2816,7 @@ function babeVal(label, v){
   v = String(v).replace(/\s*\(#\d+\)/g, "").trim();
   const k = String(label).toLowerCase(); let m;
   if (k === "age") { m = v.match(/^(\d+)\s*years?(?:\s*(?:old|young))?$/i); return m ? m[1] + " años" : v; }
+  if (k === "birthday" && (m = v.match(/^([A-Za-z]+)\s+(\d{1,2}),\s*(\d{4})(?:\s*\((\d+)\s*years?\s*old\))?/))) { const mi = ["january","february","march","april","may","june","july","august","september","october","november","december"].indexOf(m[1].toLowerCase()); if (mi >= 0) return `${+m[2]} de ${BMES[mi]} de ${m[3]}${m[4] ? " (" + m[4] + " años)" : ""}`; }
   if (k === "born" || k === "birthday") { m = v.match(/(?:[A-Za-z]+day\s+)?(\d{1,2})(?:st|nd|rd|th)?\s+of\s+([A-Za-z]+)\s+(\d{4})/); const mi = m && ["january","february","march","april","may","june","july","august","september","october","november","december"].indexOf(m[2].toLowerCase()); return m && mi >= 0 ? `${+m[1]} de ${BMES[mi]} de ${m[3]}` : v; }
   if (k === "height") { m = v.match(/(\d{2,3})\s*cm/i); if (m) return m[1] + " cm"; m = v.match(/(\d)'\s*(\d{1,2})/); return m ? Math.round((+m[1] * 12 + +m[2]) * 2.54) + " cm" : v; }
   if (k === "weight") { m = v.match(/(\d{2,3})\s*kg/i); if (m) return m[1] + " kg"; m = v.match(/(\d{2,3})\s*lbs?/i); return m ? Math.round(+m[1] * .4536) + " kg" : v; }
@@ -2823,11 +2824,35 @@ function babeVal(label, v){
   if (k === "birthplace" || k === "born in" || k === "country") return v.split(/\s*,\s*/).map(p => BPAIS[p.toLowerCase()] || p.replace(/^(.+) Region$/i, "Región de $1")).join(", ");
   if (k === "nationality") { const t = v.replace(/^\(|\)$/g, "").trim(); return babeMap(t, BNAC) !== t ? babeMap(t, BNAC) : t.replace(/^./, c => c.toUpperCase()); }
   if (k === "ethnicity") return babeMap(v, BETN);
-  if (k === "hair color" || k === "hair") return babeMap(v, BPELO);
+  if (k === "hair color" || k === "hair colors" || k === "hair") return babeMap(v, BPELO);
   if (k === "eye color" || k === "eyes") return babeMap(v, BOJOS);
   if (k === "sign" || k === "star sign" || k === "zodiac") return babeMap(v, BSIGNO);
   if (k === "boobs" || k === "breasts") return babeMap(v, { real: "Naturales", natural: "Naturales", fake: "Operados" });
   return v;
+}
+/* ---- IAFD: de la página pegada solo se toma Vital Stats + cumpleaños, lugar, años en activo y web ---- */
+const IAFDL = { "ethnicity": "ethnicity", "nationality": "nationality", "hair colors": "hair colors", "hair color": "hair colors", "eye color": "eye color", "eye colors": "eye color", "height": "height", "weight": "weight", "measurements": "measurements", "shoe size": "shoe size", "tattoos": "tattoos", "piercings": "piercings", "birthday": "birthday", "birthplace": "birthplace", "years active": "years active", "website": "website", "official website": "website" };
+function iafdParse(txt){
+  const raw = String(txt || "").replace(/\r/g, ""); if (!/vital stats|performer credits|internet adult film/i.test(raw)) return null;
+  const lines = raw.split("\n").map(l => l.replace(/[ \t]+/g, " ").trim()).filter(Boolean);
+  const norm = l => l.toLowerCase().replace(/:$/, "").trim(), isLab = l => norm(l) in IAFDL && !/[.!?]/.test(l) && l.length < 24;
+  const got = new Map();
+  for (let i = 0; i < lines.length; i++) {
+    const L = lines[i]; let lab = null, val = "";
+    const m = L.match(/^([A-Za-z ]{3,22}?)\s*[:\t]\s*(.+)$/); if (m && norm(m[1]) in IAFDL) { lab = IAFDL[norm(m[1])]; val = m[2].trim(); }
+    else if (isLab(L) && i + 1 < lines.length && !isLab(lines[i + 1])) { lab = IAFDL[norm(L)]; val = lines[i + 1]; i++; }
+    if (!lab || !val || got.has(lab)) continue;
+    if (/^(no data|unknown|n\/a|-|none listed)$/i.test(val) && lab !== "tattoos" && lab !== "piercings") continue;
+    if (val.length > 160) continue; got.set(lab, val);
+  }
+  if (!got.size) return null;
+  return { info: [...got.entries()], at: Date.now(), src: "iafd" };
+}
+function iafdMerge(old, n){
+  const keep = (old && !old.del && old.info) ? old.info.filter(([l]) => !n.info.some(([k]) => k === String(l).toLowerCase() || (k === "hair colors" && /^hair/i.test(l)) || (k === "eye color" && /^eye/i.test(l)))) : [];
+  const r = { info: [...n.info, ...keep].slice(0, 40), at: n.at, src: "iafd" };
+  if (old && !old.del) { if (old.aka) r.aka = old.aka; if (old.bio && old.src === "iafd") r.bio = old.bio; }
+  return r;
 }
 const babeAka = t => String(t || "").replace(/\s*(more info on|see more|show more|view all)\b.*$/i, "").replace(/\s+-\s+/g, ", ").replace(/[,\s]+$/, "").trim();
 function babeHero(a){
@@ -2838,8 +2863,8 @@ function babeHero(a){
 }
 function babeBtns(a){
   const b = a.babe;
-  if (PBP) return `<div class="bpanel"><p class="cs">1. Abre la página del actor en Babepedia con tu navegador.<br>2. Selecciona todo (Ctrl+A; en iPad: mantén pulsado y «Seleccionar todo») y copia (Ctrl+C).<br>3. Pega aquí abajo (Ctrl+V) y pulsa «Guardar datos».</p><textarea id="bptxt" rows="6" placeholder="Pega aquí el texto de la página…" style="width:100%;max-width:700px;background:rgba(0,0,0,.55);color:var(--text);border:1px solid #3a3d45;border-radius:6px;padding:8px"></textarea><p><button class="btn" data-pa="bpsave">Guardar datos</button> <button class="btn ghost" data-pa="bpcancel">Cancelar</button></p></div>`;
-  return `<button class="btn ghost" data-pa="bpaste">📋 ${b ? "Actualizar" : "Pegar"} de Babepedia</button>${b ? ' <button class="btn ghost" data-pa="bpdel">Quitar datos</button>' : ""}`;
+  if (PBP) return `<div class="bpanel"><p class="cs">1. Abre la página del actor en IAFD con tu navegador.<br>2. Selecciona todo (Ctrl+A; en iPad: mantén pulsado y «Seleccionar todo») y copia (Ctrl+C).<br>3. Pega aquí abajo (Ctrl+V) y pulsa «Guardar datos».</p><textarea id="bptxt" rows="6" placeholder="Pega aquí el texto de la página de IAFD… (se guardará solo Vital Stats, cumpleaños, lugar, años en activo y web)" style="width:100%;max-width:700px;background:rgba(0,0,0,.55);color:var(--text);border:1px solid #3a3d45;border-radius:6px;padding:8px"></textarea><p><button class="btn" data-pa="bpsave">Guardar datos</button> <button class="btn ghost" data-pa="bpcancel">Cancelar</button></p></div>`;
+  return `<button class="btn ghost" data-pa="bpaste">📋 ${b ? "Actualizar" : "Pegar"} de IAFD</button>${b ? ' <button class="btn ghost" data-pa="bpdel">Quitar datos</button>' : ""}`;
 }
 function renderPersActor(item, keep){
   const a = actorIdx().get(item.key) || { key: item.key, name: item.key, photo: "", bio: "", items: [] };
@@ -2849,7 +2874,7 @@ function renderPersActor(item, keep){
     <div class="hero2" style="background:linear-gradient(140deg,hsl(${hue(a.name)} 35% 22%),#101114)">${(a.backdrops || []).length ? slHTML([]) : ""}<div class="detail"><div class="poster">${a.photo ? `<img alt="" src="${esc(a.photo)}">` : placeholder(a.name, "")}</div><div class="info">
     <h1>${esc(a.name)}</h1><div class="meta">${n} título${n === 1 ? "" : "s"} en Personal</div>
     ${babeHero(a)}
-    ${a.bio ? `<div class="ov">${esc(a.bio)}</div>` : (a.babe && a.babe.bio) ? "" : '<p class="cs">Sin biografía ni notas todavía. Pulsa «✏ Editar actor» para escribirlas, o «Pegar de Babepedia».</p>'}
+    ${a.bio ? `<div class="ov">${esc(a.bio)}</div>` : (a.babe && a.babe.bio) ? "" : '<p class="cs">Sin biografía ni notas todavía. Pulsa «✏ Editar actor» para escribirlas, o «Pegar de IAFD».</p>'}
     <div class="babtns"><button class="btn ghost" data-pa="aedit">✏ Editar actor</button> ${babeBtns(a)}</div></div></div></div>
     ${n ? [["Películas", "movie"], ["Series", "series"]].map(([t, k]) => { const l = a.items.filter(x => x.kind === k); return l.length ? `<h2 class="fsec">${t} <span class="cs">(${l.length})</span></h2><div class="grid">${l.map(persCard).join("")}</div>` : ""; }).join("") : '<h2>Títulos <span class="cs">(0)</span></h2><p class="cs">Ninguno por ahora.</p>'}`;
   $("#back").onclick = () => { stack.pop(); render(); };
