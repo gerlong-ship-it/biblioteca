@@ -1858,7 +1858,7 @@ $("#settings").addEventListener("click", e => { if (e.target.id === "settings") 
 function toast(m){ const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 3500); }
 
 /* ---------- Versión y actualización ---------- */
-const APP_VERSION = "2026-12-05 a23";
+const APP_VERSION = "2026-12-05 a24";
 async function checkUpdate(msgEl){
   const say = t => { if (msgEl) msgEl.textContent = t; };
   try {
@@ -2545,22 +2545,22 @@ function techHTML(t){
   if (!h) h = "<span>Sin datos de pista</span>";
   return h + (bad.length ? `<span class="twarn">⚠ Apple TV antiguo: no lee ${[...new Set(bad)].join(", ")}</span>` : "");
 }
-const TECHC = new Map(), techIsBad = t => !!(t && ((t.v && (t.v.bits > 8 || t.v.codec === "HEVC")) || (t.a || []).some(a => a.codec === "EAC3")));
-(async () => { try { const db = await idb(); const st = db.transaction("kv").objectStore("kv"); st.openCursor().onsuccess = e => { const c = e.target.result; if (!c) return; if (typeof c.key === "string" && c.key.startsWith("tech:") && c.value && c.value.v !== undefined) TECHC.set(c.key.slice(5), techIsBad(c.value)); c.continue(); }; } catch(e) {} })();
+const TECHC = new Map(), tStamp = en => en.mtime || 0, tKnown = en => { const c = TECHC.get(en.path); return !!c && c.st === tStamp(en); }, tBad = en => tKnown(en) && TECHC.get(en.path).bad, techIsBad = t => !!(t && ((t.v && (t.v.bits > 8 || t.v.codec === "HEVC")) || (t.a || []).some(a => a.codec === "EAC3")));
+(async () => { try { const db = await idb(); const st = db.transaction("kv").objectStore("kv"); st.openCursor().onsuccess = e => { const c = e.target.result; if (!c) return; if (typeof c.key === "string" && c.key.startsWith("tech:") && c.value && c.value.v !== undefined) TECHC.set(c.key.slice(5), { bad: techIsBad(c.value), st: c.value.st }); c.continue(); }; } catch(e) {} })();
 async function techGet(entry, force){
   const key = "tech:" + entry.path; let t = force ? null : await idbGet(key);
-  if (t && t.v !== undefined) { TECHC.set(entry.path, techIsBad(t)); return t; }
+  if (t && t.v !== undefined && t.st === tStamp(entry)) { TECHC.set(entry.path, { bad: techIsBad(t), st: t.st }); return t; }
   if (!/\.strm$/i.test(entry.path)) throw new Error("local");
   const txt = await textOf(entry), line = txt.replace(/^﻿/, "").split(/\r?\n/).map(x => x.trim()).find(x => x && !x.startsWith("#"));
   if (!line || !/^https?:/i.test(line)) throw new Error("local");
-  t = await techRead(line); await idbSet(key, t); TECHC.set(entry.path, techIsBad(t)); return t;
+  t = await techRead(line); t.st = tStamp(entry); await idbSet(key, t); TECHC.set(entry.path, { bad: techIsBad(t), st: t.st }); return t;
 }
 const techErr = m => m === "norange" ? "Ese servidor no deja leer solo el principio del archivo." : m === "fmt" ? "Formato de archivo que no sé leer (solo MP4 y MKV)." : m === "nomoov" ? "No encontré los datos de pistas al principio del archivo." : m === "local" ? "Solo leo archivos con enlace web (.strm)." : "No pude leer el archivo desde el navegador (probablemente el servidor lo bloquea).";
 async function techInto(box, entry, force, label){
   if (!box || !entry) return; const tid = box.dataset.tid = entry.path;
   const draw = html => { if (box.isConnected && box.dataset.tid === tid) box.innerHTML = (label ? `<span class="cs">${esc(label)}</span>` : "") + html + ` <button type="button" class="tbtn" data-tech="${esc(tid)}">ℹ Info</button>`; };
   const cached = !force && await idbGet("tech:" + entry.path);
-  if (!cached || cached.v === undefined) draw('<span class="cs">Leyendo info del archivo…</span>');
+  if (!cached || cached.v === undefined || cached.st !== tStamp(entry)) draw('<span class="cs">Leyendo info del archivo…</span>');
   try { draw(techHTML(await techGet(entry, force))); } catch(e) { draw(`<span class="cs">${techErr(e && e.message)}</span>`); }
 }
 function techLoad(item, force){ if (item.kind === "movie" && item.entry) return techInto($("#techBox"), item.entry, force); }
@@ -2568,13 +2568,13 @@ document.addEventListener("click", e => { const b = e.target.closest("[data-tech
 const TECHENT = new Map();
 main.addEventListener("click", e => { const g = e.target.closest("[data-gl]"); if (!g) return; const it = stack[stack.length - 1], ctx = it && it.kind === "series" ? "series" : "movies"; BR[ctx] = { tab: "gen", sort: "name", dir: 1, genre: g.dataset.gl, sug: null }; setView(ctx); });
 let epHoverT;
-function epTech(e){ if (!e || !e.entry) return; TECHENT.set(e.entry.path, e.entry); const bx = $("#epTech"); if (bx) { bx.dataset.lab = ""; clearTimeout(epHoverT); const c = TECHC.has(e.entry.path); epHoverT = setTimeout(() => techInto($("#epTech"), e.entry, false), c ? 0 : 500); } }
+function epTech(e){ if (!e || !e.entry) return; TECHENT.set(e.entry.path, e.entry); const bx = $("#epTech"); if (bx) { bx.dataset.lab = ""; clearTimeout(epHoverT); const c = tKnown(e.entry); epHoverT = setTimeout(() => techInto($("#epTech"), e.entry, false), c ? 0 : 500); } }
 /* escaneo suave de toda la biblioteca */
 const SCAN = { run: false, q: [], done: 0, total: 0, errs: 0, last: "", fail: 0 };
-const itemFlag = x => x.kind === "movie" ? !!(x.entry && TECHC.get(x.entry.path)) : x.kind === "series" ? x.eps.some(e => e.entry && TECHC.get(e.entry.path)) : false;
+const itemFlag = x => x.kind === "movie" ? !!(x.entry && tBad(x.entry)) : x.kind === "series" ? x.eps.some(e => e.entry && tBad(e.entry)) : false;
 function scanEntries(){ const out = []; for (const m of LIB.movies) if (m.entry) out.push(m.entry); for (const sr of LIB.series) for (const e of sr.eps) if (e.entry) out.push(e.entry); return out; }
 function scanHTML(){
-  const all = scanEntries(), known = all.filter(e => TECHC.has(e.path)).length, tot = all.length, pct = tot ? Math.round(known / tot * 100) : 0;
+  const all = scanEntries(), known = all.filter(tKnown).length, tot = all.length, pct = tot ? Math.round(known / tot * 100) : 0;
   return `<div class="scanbox" id="scanBox"><div><b>Escanear todas</b> <span class="cs">Lee la info técnica de cada archivo, poco a poco (2 a la vez), para llenar este filtro. Puedes pausar y seguir otro día: lo ya leído no se repite.</span></div>
   <div class="scanbar"><i style="width:${pct}%"></i></div><div class="cs" id="scanTxt">${known} de ${tot} leídos${SCAN.fail ? " · " + SCAN.fail + " no se pudieron leer" : ""}${SCAN.last ? " · " + esc(SCAN.last) : ""}</div>
   <div class="btns"><button class="btn" data-scan="${SCAN.run ? "pause" : "start"}">${SCAN.run ? "⏸ Pausar" : known && known < tot ? "▶ Seguir escaneando" : "▶ Escanear todas"}</button></div></div>`;
@@ -2582,13 +2582,13 @@ function scanHTML(){
 function scanUI(){ const b = $("#scanBox"); if (b) { const t = scanHTML(); const w = document.createElement("div"); w.innerHTML = t; b.replaceWith(w.firstChild); } }
 async function scanRun(){
   if (SCAN.run || !LIB) return; SCAN.run = true; SCAN.fail = 0; SCAN.last = ""; let consec = 0;
-  const q = scanEntries().filter(e => !TECHC.has(e.path)); let i = 0, tick = 0;
+  const q = scanEntries().filter(e => !tKnown(e)); let i = 0, tick = 0;
   scanUI();
   const worker = async () => {
     while (SCAN.run && i < q.length) {
       const en = q[i++];
       try { await techGet(en); consec = 0; } catch(e) { SCAN.fail++; consec++; if (consec >= 8) { SCAN.run = false; SCAN.last = "Paro: 8 fallos seguidos. " + techErr(e && e.message); } }
-      if (++tick % 5 === 0) { const t = $("#scanTxt"); if (t) { const known = scanEntries().filter(x => TECHC.has(x.path)).length; t.textContent = known + " de " + scanEntries().length + " leídos"; } }
+      if (++tick % 5 === 0) { const t = $("#scanTxt"); if (t) { const known = scanEntries().filter(tKnown).length; t.textContent = known + " de " + scanEntries().length + " leídos"; } }
       await new Promise(r => setTimeout(r, 250));
     }
   };
