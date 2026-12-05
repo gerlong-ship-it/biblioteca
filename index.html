@@ -227,6 +227,8 @@ h2{font-size:20px;margin:26px 0 12px}
 .pill .av img{width:100%;height:100%;object-fit:cover}
 .pills.eq{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(var(--pw,300px),100%),var(--pw,300px)));gap:12px}.pills.eq .pill{min-width:0;max-width:none;width:100%;box-sizing:border-box}.pills.eq .pill .tx b,.pills.eq .pill .tx span{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}.psort{display:flex;align-items:center;gap:10px;margin:14px 0 2px;flex-wrap:wrap}.psort .gchips{display:inline-flex;gap:2px;background:#2a2c31;border-radius:30px;padding:4px}
 .cwrap{position:relative}.hcast .pills::-webkit-scrollbar{display:none}.tech{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;margin:8px 0 12px;font-size:12.5px;color:#d0d4dc}.tech span{background:rgba(255,255,255,.08);border-radius:5px;padding:3px 8px}.tech b{color:#fff;font-weight:600}.tech .tbad{background:rgba(220,90,90,.28);color:#ffc9c9}.tech .twarn{background:none;color:#ffb4b4;padding:0}.tbtn{background:none;border:1px solid #555;color:#aeb2ba;border-radius:5px;font:inherit;padding:2px 8px;cursor:pointer}
+.scanbox{background:#26282d;border-radius:10px;padding:12px 14px;margin:12px 0;max-width:640px}.scanbar{height:8px;background:#3a3d44;border-radius:4px;margin:8px 0;overflow:hidden}.scanbar i{display:block;height:100%;background:var(--accent)}.epinfo .tech{margin:8px 0 0}
+.gl{cursor:pointer}.gl:hover{background:rgba(255,255,255,.28)!important}a.dl{color:var(--text);text-decoration:none;border-bottom:1px dotted #888}a.dl:hover{color:#fff;border-bottom-color:#fff}
 .carr{position:absolute;top:50%;transform:translateY(-50%);width:46px;height:46px;border-radius:50%;border:0;background:#fff;color:#222;font-size:26px;line-height:1;cursor:pointer;box-shadow:0 2px 10px rgba(0,0,0,.6);z-index:4;display:none;padding:0 0 3px}.carr.l{left:-8px}.carr.r{right:-8px}.carr:hover{background:#e8e8e8}
 .pill .tx{min-width:0;color:var(--text);font-size:inherit}
 .pill b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -878,6 +880,7 @@ function brHTML(ctx, items, cardFn, hyd){
   const gens = new Map(); for (const x of items) for (const g of itGenres(x)) gens.set(g, (gens.get(g) || 0) + 1);
   if (gens.size) tabs.push(["gen", ctx === "pers" ? "Etiquetas" : "Géneros"]);
   tabs.push(["fav", "Favoritos"]);
+  if (ctx !== "pers") tabs.push(["atv", "⚠ Apple TV"]);
   if (ctx !== "pers") tabs.push(["act", "Actores"], ["dir", "Directores"]);
   if (!tabs.some(t => t[0] === st.tab)) st.tab = "all";
   if (st.genre && !gens.has(st.genre)) st.genre = "";
@@ -885,6 +888,7 @@ function brHTML(ctx, items, cardFn, hyd){
   let base = items;
   if (st.tab === "movies") base = items.filter(x => x.kind === "movie"); else if (st.tab === "series") base = items.filter(x => x.kind === "series");
   else if (st.tab === "fav") base = items.filter(x => favs.has(favKey(x)));
+  else if (st.tab === "atv") base = items.filter(itemFlag);
   let list, grouped = false;
   if (st.tab === "sug") { if (!st.sug) st.sug = shuffled(items).slice(0, 30).map(x => x.id); const m = new Map(items.map(x => [x.id, x])); list = st.sug.map(i => m.get(i)).filter(Boolean); }
   else if (st.tab === "rec") list = items.slice().sort((a, b) => itAdded(b) - itAdded(a)).slice(0, 60);
@@ -895,9 +899,10 @@ function brHTML(ctx, items, cardFn, hyd){
     return `<div class="brwrap"><div class="subnav">${tabs.map(([k, l]) => `<button data-br="tab" data-t="${k}" class="${k === st.tab ? "on" : ""}">${l}</button>`).join("")}</div>${peopleHTML(ctx, items, st)}</div>`;
   }
   const cf = x => withFav(cardFn(x), x, favs);
-  const ordered = st.tab === "all" || st.tab === "movies" || st.tab === "series" || st.tab === "fav" || (st.tab === "gen" && st.genre);
+  const ordered = st.tab === "atv" || st.tab === "all" || st.tab === "movies" || st.tab === "series" || st.tab === "fav" || (st.tab === "gen" && st.genre);
   let h = `<div class="brwrap"><div class="subnav">${tabs.map(([k, l]) => `<button data-br="tab" data-t="${k}" class="${k === st.tab ? "on" : ""}">${l}</button>`).join("")}</div>`;
   if (st.tab === "gen") h += `<div class="gchips"><button data-br="genre" data-g="" class="${st.genre ? "" : "on"}">Todos</button>${[...gens.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([g, n]) => `<button data-br="genre" data-g="${esc(g)}" class="${g === st.genre ? "on" : ""}">${esc(g)} · ${n}</button>`).join("")}</div>`;
+  if (st.tab === "atv") h += scanHTML() + `<p class="cs">Aquí salen las películas y series con algún archivo que tu Apple TV antiguo no lee (10 bits, HEVC o EAC3). Solo cuentan los archivos ya leídos.</p>`;
   h += `<div class="brbar"><span class="cnt">${list.length} elemento${list.length === 1 ? "" : "s"}</span><button data-br="rand">🔀 Aleatorio</button>`;
   if (ordered) h += `<select data-brsort title="Ordenar"><option value="name"${st.sort === "name" ? " selected" : ""}>Nombre</option><option value="year"${st.sort === "year" ? " selected" : ""}>Año</option><option value="added"${st.sort === "added" ? " selected" : ""}>Añadidas recientemente</option></select><button data-br="dir" title="Cambiar sentido">${st.dir > 0 ? "↑ Ascendente" : "↓ Descendente"}</button>`;
   h += `</div>`;
@@ -1032,7 +1037,7 @@ function renderDetail0(item, keep){
     const seasons = [...new Set(item.eps.map(e => e.season))];
     if (item._season == null || !seasons.includes(item._season)) item._season = seasons[0];
     const next = continueList().find(x => x.item === item);
-    castRefresh(item); const m = effm(item), sd = item._seasons && item._seasons[item._season];
+    setTimeout(() => { const eps = item.eps.filter(e => e.season === item._season), nx = next && eps.includes(next.ep) ? next.ep : eps[0]; if (nx) epTech(nx); }, 0); castRefresh(item); const m = effm(item), sd = item._seasons && item._seasons[item._season];
     const bg = m && m.backdrop ? ` style="background-image:linear-gradient(rgba(16,17,20,.82),#101114),url(${IMG}w780${m.backdrop})"` : "";
     h += `<div class="hero2">${slHTML(m && m.backdrop ? [m.backdrop] : [])}<div class="detail"><div class="poster">${posterHTML(item, "")}</div><div class="info">
       <h1>${esc(m && m.title || item.title)}</h1>${m ? metaBlock(m, item) : ""}<div class="meta">${esc(item.year ? item.year + " · " : "")}${seasons.length} temporada${seasons.length > 1 ? "s" : ""} · ${item.eps.length} episodios</div>
@@ -1051,7 +1056,7 @@ function renderDetail0(item, keep){
           return `<button class="ep${pr && pr.done ? " seen" : ""}" data-play="${esc(e.id)}" title="${esc(i.name)}"${pct ? ` style="--pct:${pct}%"` : ""}>${pr && pr.done ? "✓ " : ""}${e.ep ? "Episodio " + e.ep : esc(i.name || "Episodio")}</button>`;
         }).join("");
         return `<div class="epsec"><h2>${item._season === 0 ? "Especiales" : "Temporada " + item._season} <span class="cs">(${eps.length} episodio${eps.length > 1 ? "s" : ""})</span></h2>
-          <div class="eplist">${pills}</div><div class="epinfo" id="epInfo">${nextEp ? epInfoHTML(EPINFO[nextEp.id]) : ""}</div></div>`;
+          <div class="eplist">${pills}</div><div class="epinfo" id="epInfo">${nextEp ? epInfoHTML(EPINFO[nextEp.id]) : ""}</div><div class="tech" id="epTech" style="margin-top:10px"></div></div>`;
       })()}
       ${m ? castHTML(m) : ""}`;
   } else if (item.kind === "album") {
@@ -1077,8 +1082,9 @@ function renderDetail0(item, keep){
 }
 let EPINFO = {};
 function epInfoHTML(i){ if (!i) return ""; return `<b>${esc(i.tag)}${i.name ? " · " + esc(i.name) : ""}</b>${i.ov ? `<div>${esc(i.ov)}</div>` : '<div class="cs">Sin sinopsis.</div>'}`; }
-main.addEventListener("mouseover", e => { const b = e.target.closest(".ep"); if (b && EPINFO[b.dataset.play]) { const el = $("#epInfo"); if (el) el.innerHTML = epInfoHTML(EPINFO[b.dataset.play]); } });
-main.addEventListener("focusin", e => { const b = e.target.closest(".ep"); if (b && EPINFO[b.dataset.play]) { const el = $("#epInfo"); if (el) el.innerHTML = epInfoHTML(EPINFO[b.dataset.play]); } });
+main.addEventListener("mouseover", e => { const b = e.target.closest(".ep"); if (b && EPINFO[b.dataset.play]) { const el = $("#epInfo"); if (el) el.innerHTML = epInfoHTML(EPINFO[b.dataset.play]); epTech(epById(b.dataset.play)); } });
+main.addEventListener("focusin", e => { const b = e.target.closest(".ep"); if (b && EPINFO[b.dataset.play]) { const el = $("#epInfo"); if (el) el.innerHTML = epInfoHTML(EPINFO[b.dataset.play]); epTech(epById(b.dataset.play)); } });
+const epById = id => { const it = stack[stack.length - 1]; return it && it.eps ? it.eps.find(x => x.id === id) : null; };
 function fmt(s){ s = Math.floor(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(x).padStart(2, "0"); }
 
 main.addEventListener("change", e => {
@@ -1663,9 +1669,9 @@ function metaBlock(m, item){
   const bits = [m.year || item.year, m.cert || "", m.runtime ? m.runtime + " min" : "", m.seasons ? m.seasons + " temporada" + (m.seasons > 1 ? "s" : "") : ""].filter(Boolean).join(" · ");
   return `${m.tagline ? `<div class="tag">${esc(m.tagline)}</div>` : ""}
     <div class="meta">${esc(bits)}${m.rating ? ` · <span class="rate">★ ${m.rating.toFixed(1)}</span>` : ""}</div>
-    ${m.genres && m.genres.length ? `<div class="gen">${m.genres.map(g => `<span>${esc(g)}</span>`).join("")}</div>` : ""}
+    ${m.genres && m.genres.length ? `<div class="gen">${m.genres.map(g => `<span class="gl" data-gl="${esc(g)}" title="Ver todo de este género">${esc(g)}</span>`).join("")}</div>` : ""}
     ${m.overview ? `<div class="ov">${esc(m.overview)}</div>` : ""}
-    ${m.director ? `<div class="cs">${item.kind === "series" ? "Creación" : "Dirección"}: <b style="color:var(--text)">${esc(m.director)}</b></div>` : ""}`;
+    ${m.director ? `<div class="cs">${item.kind === "series" ? "Creación" : "Dirección"}: <b style="color:var(--text)">${m.dirs && m.dirs.length ? m.dirs.map(d => `<a class="dl" href="https://www.themoviedb.org/person/${d.id}" data-person="${d.id}" data-name="${esc(d.n)}" data-photo="${esc(d.p || "")}">${esc(d.n)}</a>`).join(", ") : esc(m.director)}</b></div>` : ""}`;
 }
 /* ---------- Dropbox ---------- */
 const DK = { key: "mibiblio.dbx.key", ref: "mibiblio.dbx.refresh", path: "mibiblio.dbx.path", ver: "mibiblio.dbx.verifier", src: "mibiblio.source" };
@@ -1852,7 +1858,7 @@ $("#settings").addEventListener("click", e => { if (e.target.id === "settings") 
 function toast(m){ const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 3500); }
 
 /* ---------- Versión y actualización ---------- */
-const APP_VERSION = "2026-12-05 a22";
+const APP_VERSION = "2026-12-05 a23";
 async function checkUpdate(msgEl){
   const say = t => { if (msgEl) msgEl.textContent = t; };
   try {
@@ -2539,24 +2545,58 @@ function techHTML(t){
   if (!h) h = "<span>Sin datos de pista</span>";
   return h + (bad.length ? `<span class="twarn">⚠ Apple TV antiguo: no lee ${[...new Set(bad)].join(", ")}</span>` : "");
 }
-async function techLoad(item, force){
-  const box = $("#techBox"); if (!box || item.kind !== "movie" || !item.entry) return;
-  const key = "tech:" + item.entry.path; let t = force ? null : await idbGet(key);
-  const draw = html => { const b = $("#techBox"); if (b && b.dataset.tid === item.id) b.innerHTML = html + ` <button type="button" class="tbtn" data-tech="1">ℹ Info</button>`; };
-  if (t && t.v !== undefined) { draw(techHTML(t)); return; }
-  draw('<span class="cs">Leyendo info del archivo…</span>');
-  try {
-    if (!/\.strm$/i.test(item.entry.path)) throw new Error("local");
-    const txt = await textOf(item.entry), line = txt.replace(/^﻿/, "").split(/\r?\n/).map(x => x.trim()).find(x => x && !x.startsWith("#"));
-    if (!line || !/^https?:/i.test(line)) throw new Error("local");
-    t = await techRead(line);
-    await idbSet(key, t); draw(techHTML(t));
-  } catch(e) {
-    const m = e && e.message;
-    draw(`<span class="cs">${m === "norange" ? "Ese servidor no deja leer solo el principio del archivo." : m === "fmt" ? "Formato de archivo que no sé leer (solo MP4 y MKV)." : m === "nomoov" ? "No encontré los datos de pistas al principio del archivo." : m === "local" ? "Solo leo archivos con enlace web (.strm)." : "No pude leer el archivo desde el navegador (probablemente el servidor lo bloquea)."}</span>`);
-  }
+const TECHC = new Map(), techIsBad = t => !!(t && ((t.v && (t.v.bits > 8 || t.v.codec === "HEVC")) || (t.a || []).some(a => a.codec === "EAC3")));
+(async () => { try { const db = await idb(); const st = db.transaction("kv").objectStore("kv"); st.openCursor().onsuccess = e => { const c = e.target.result; if (!c) return; if (typeof c.key === "string" && c.key.startsWith("tech:") && c.value && c.value.v !== undefined) TECHC.set(c.key.slice(5), techIsBad(c.value)); c.continue(); }; } catch(e) {} })();
+async function techGet(entry, force){
+  const key = "tech:" + entry.path; let t = force ? null : await idbGet(key);
+  if (t && t.v !== undefined) { TECHC.set(entry.path, techIsBad(t)); return t; }
+  if (!/\.strm$/i.test(entry.path)) throw new Error("local");
+  const txt = await textOf(entry), line = txt.replace(/^﻿/, "").split(/\r?\n/).map(x => x.trim()).find(x => x && !x.startsWith("#"));
+  if (!line || !/^https?:/i.test(line)) throw new Error("local");
+  t = await techRead(line); await idbSet(key, t); TECHC.set(entry.path, techIsBad(t)); return t;
 }
-document.addEventListener("click", e => { const b = e.target.closest("[data-tech]"); if (!b) return; const it = stack[stack.length - 1]; if (it) techLoad(it, true); });
+const techErr = m => m === "norange" ? "Ese servidor no deja leer solo el principio del archivo." : m === "fmt" ? "Formato de archivo que no sé leer (solo MP4 y MKV)." : m === "nomoov" ? "No encontré los datos de pistas al principio del archivo." : m === "local" ? "Solo leo archivos con enlace web (.strm)." : "No pude leer el archivo desde el navegador (probablemente el servidor lo bloquea).";
+async function techInto(box, entry, force, label){
+  if (!box || !entry) return; const tid = box.dataset.tid = entry.path;
+  const draw = html => { if (box.isConnected && box.dataset.tid === tid) box.innerHTML = (label ? `<span class="cs">${esc(label)}</span>` : "") + html + ` <button type="button" class="tbtn" data-tech="${esc(tid)}">ℹ Info</button>`; };
+  const cached = !force && await idbGet("tech:" + entry.path);
+  if (!cached || cached.v === undefined) draw('<span class="cs">Leyendo info del archivo…</span>');
+  try { draw(techHTML(await techGet(entry, force))); } catch(e) { draw(`<span class="cs">${techErr(e && e.message)}</span>`); }
+}
+function techLoad(item, force){ if (item.kind === "movie" && item.entry) return techInto($("#techBox"), item.entry, force); }
+document.addEventListener("click", e => { const b = e.target.closest("[data-tech]"); if (!b) return; const box = b.closest(".tech"); const ent = TECHENT.get(b.dataset.tech); if (box && ent) techInto(box, ent, true, box.dataset.lab); });
+const TECHENT = new Map();
+main.addEventListener("click", e => { const g = e.target.closest("[data-gl]"); if (!g) return; const it = stack[stack.length - 1], ctx = it && it.kind === "series" ? "series" : "movies"; BR[ctx] = { tab: "gen", sort: "name", dir: 1, genre: g.dataset.gl, sug: null }; setView(ctx); });
+let epHoverT;
+function epTech(e){ if (!e || !e.entry) return; TECHENT.set(e.entry.path, e.entry); const bx = $("#epTech"); if (bx) { bx.dataset.lab = ""; clearTimeout(epHoverT); const c = TECHC.has(e.entry.path); epHoverT = setTimeout(() => techInto($("#epTech"), e.entry, false), c ? 0 : 500); } }
+/* escaneo suave de toda la biblioteca */
+const SCAN = { run: false, q: [], done: 0, total: 0, errs: 0, last: "", fail: 0 };
+const itemFlag = x => x.kind === "movie" ? !!(x.entry && TECHC.get(x.entry.path)) : x.kind === "series" ? x.eps.some(e => e.entry && TECHC.get(e.entry.path)) : false;
+function scanEntries(){ const out = []; for (const m of LIB.movies) if (m.entry) out.push(m.entry); for (const sr of LIB.series) for (const e of sr.eps) if (e.entry) out.push(e.entry); return out; }
+function scanHTML(){
+  const all = scanEntries(), known = all.filter(e => TECHC.has(e.path)).length, tot = all.length, pct = tot ? Math.round(known / tot * 100) : 0;
+  return `<div class="scanbox" id="scanBox"><div><b>Escanear todas</b> <span class="cs">Lee la info técnica de cada archivo, poco a poco (2 a la vez), para llenar este filtro. Puedes pausar y seguir otro día: lo ya leído no se repite.</span></div>
+  <div class="scanbar"><i style="width:${pct}%"></i></div><div class="cs" id="scanTxt">${known} de ${tot} leídos${SCAN.fail ? " · " + SCAN.fail + " no se pudieron leer" : ""}${SCAN.last ? " · " + esc(SCAN.last) : ""}</div>
+  <div class="btns"><button class="btn" data-scan="${SCAN.run ? "pause" : "start"}">${SCAN.run ? "⏸ Pausar" : known && known < tot ? "▶ Seguir escaneando" : "▶ Escanear todas"}</button></div></div>`;
+}
+function scanUI(){ const b = $("#scanBox"); if (b) { const t = scanHTML(); const w = document.createElement("div"); w.innerHTML = t; b.replaceWith(w.firstChild); } }
+async function scanRun(){
+  if (SCAN.run || !LIB) return; SCAN.run = true; SCAN.fail = 0; SCAN.last = ""; let consec = 0;
+  const q = scanEntries().filter(e => !TECHC.has(e.path)); let i = 0, tick = 0;
+  scanUI();
+  const worker = async () => {
+    while (SCAN.run && i < q.length) {
+      const en = q[i++];
+      try { await techGet(en); consec = 0; } catch(e) { SCAN.fail++; consec++; if (consec >= 8) { SCAN.run = false; SCAN.last = "Paro: 8 fallos seguidos. " + techErr(e && e.message); } }
+      if (++tick % 5 === 0) { const t = $("#scanTxt"); if (t) { const known = scanEntries().filter(x => TECHC.has(x.path)).length; t.textContent = known + " de " + scanEntries().length + " leídos"; } }
+      await new Promise(r => setTimeout(r, 250));
+    }
+  };
+  await Promise.all([worker(), worker()]);
+  const wasRun = SCAN.run; SCAN.run = false; if (wasRun && i >= q.length) SCAN.last = "Terminado";
+  if (BRD && BR[BRD.ctx] && BR[BRD.ctx].tab === "atv") brRerender(); else scanUI();
+}
+main.addEventListener("click", e => { const b = e.target.closest("[data-scan]"); if (!b) return; if (b.dataset.scan === "start") scanRun(); else { SCAN.run = false; SCAN.last = "Pausado"; } });
 async function cfgInfo(){
   let per = "", st = "";
   try { per = navigator.storage && navigator.storage.persisted ? (await navigator.storage.persisted()) : null; } catch(e) {}
