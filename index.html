@@ -301,7 +301,7 @@ button.pill{font:inherit;text-align:left;cursor:pointer}
 <main id="main"></main>
 
 <div id="vplayer">
-  <div class="vtop"><button id="vclose">✕ Cerrar</button><div class="t" id="vtitle"></div><button id="vnext" style="display:none">Siguiente ▶▶</button></div>
+  <div class="vtop"><button id="vclose">✕ Cerrar</button><div class="t" id="vtitle"></div><button id="vcast" style="display:none">📺 Enviar a la tele</button><button id="vnext" style="display:none">Siguiente ▶▶</button></div>
   <video id="video" controls playsinline></video>
   <div class="noaudio" id="noaudio"></div>
   <div class="vmsg" id="vmsg"></div>
@@ -1195,6 +1195,7 @@ async function playVideo(item, fromStart){
   }
   const p = progOf(item.entry.path);
   video.onloadedmetadata = () => { if (!fromStart && p && !p.done && p.t > 30) video.currentTime = p.t - 3; };
+  $("#vcast").style.display = (video.remote && typeof video.remote.prompt === "function" && CURURL && /^https?:/i.test(CURURL)) ? "" : "none";
   vp.classList.add("on");
   pageLock();
   hideNoAudio(); clearTimeout(audioT);
@@ -1241,6 +1242,10 @@ function closeVideo(){
   render();
 }
 $("#vclose").onclick = closeVideo;
+$("#vcast").onclick = async () => {
+  try { await video.remote.prompt(); }
+  catch(e) { const n = e && e.name; showVmsg(n === "NotFoundError" ? "No encuentro ninguna tele. Mira que el Chromecast esté encendido y en la misma wifi." : n === "NotAllowedError" || n === "AbortError" ? "Envío cancelado." : n === "InvalidStateError" ? "Espera a que el vídeo empiece a cargar y vuelve a pulsar." : "No se pudo enviar a la tele (" + (n || "error") + ")."); }
+};
 $("#vnext").onclick = () => { const n = nextEp(VCUR); if (n) { setProg(VCUR.entry.path, video.duration || 1, video.duration || 1); playVideo(n, true); } };
 vp.addEventListener("mousemove", () => { vp.classList.remove("idle"); clearTimeout(idleT); idleT = setTimeout(() => vp.classList.add("idle"), 2500); });
 document.addEventListener("keydown", e => {
@@ -1845,7 +1850,7 @@ $("#settings").addEventListener("click", e => { if (e.target.id === "settings") 
 function toast(m){ const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 3500); }
 
 /* ---------- Versión y actualización ---------- */
-const APP_VERSION = "2026-12-04 a20";
+const APP_VERSION = "2026-12-05 a21";
 async function checkUpdate(msgEl){
   const say = t => { if (msgEl) msgEl.textContent = t; };
   try {
