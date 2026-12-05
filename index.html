@@ -1858,7 +1858,7 @@ $("#settings").addEventListener("click", e => { if (e.target.id === "settings") 
 function toast(m){ const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 3500); }
 
 /* ---------- Versión y actualización ---------- */
-const APP_VERSION = "2026-12-05 a25";
+const APP_VERSION = "2026-12-05 a26";
 async function checkUpdate(msgEl){
   const say = t => { if (msgEl) msgEl.textContent = t; };
   try {
@@ -2545,11 +2545,11 @@ function techHTML(t){
   if (!h) h = "<span>Sin datos de pista</span>";
   return h + (bad.length ? `<span class="twarn">⚠ Apple TV antiguo: no lee ${[...new Set(bad)].join(", ")}</span>` : "");
 }
-const TECHC = new Map(), tStamp = en => en.mtime || 0, tKnown = en => { const c = TECHC.get(en.path); return !!c && c.st === tStamp(en); }, tBad = en => tKnown(en) && TECHC.get(en.path).bad, techIsBad = t => !!(t && ((t.v && (t.v.bits > 8 || t.v.codec === "HEVC")) || (t.a || []).some(a => a.codec === "EAC3")));
-(async () => { try { const db = await idb(); const st = db.transaction("kv").objectStore("kv"); st.openCursor().onsuccess = e => { const c = e.target.result; if (!c) return; if (typeof c.key === "string" && c.key.startsWith("tech:") && c.value && c.value.v !== undefined) TECHC.set(c.key.slice(5), { bad: techIsBad(c.value), st: c.value.st }); c.continue(); }; } catch(e) {} })();
+let TECHREADY = false; const TECHC = new Map(), tStamp = en => en.mtime || 0, tKnown = en => { const c = TECHC.get(en.path); return !!c && (c.st === undefined || c.st === tStamp(en)); }, tBad = en => tKnown(en) && TECHC.get(en.path).bad, techIsBad = t => !!(t && ((t.v && (t.v.bits > 8 || t.v.codec === "HEVC")) || (t.a || []).some(a => a.codec === "EAC3")));
+(async () => { try { const db = await idb(); const st = db.transaction("kv").objectStore("kv"); st.openCursor().onsuccess = e => { const c = e.target.result; if (!c) return; if (typeof c.key === "string" && c.key.startsWith("tech:") && c.value && c.value.v !== undefined) TECHC.set(c.key.slice(5), { bad: techIsBad(c.value), st: c.value.st }); c.continue(); }; st.transaction.oncomplete = () => { TECHREADY = true; try { if (LIB && BRD && BR[BRD.ctx] && BR[BRD.ctx].tab === "atv") brRerender(); else scanUI(); } catch(e) {} }; } catch(e) {} })();
 async function techGet(entry, force){
   const key = "tech:" + entry.path; let t = force ? null : await idbGet(key);
-  if (t && t.v !== undefined && t.st === tStamp(entry)) { TECHC.set(entry.path, { bad: techIsBad(t), st: t.st }); return t; }
+  if (t && t.v !== undefined && (t.st === undefined || t.st === tStamp(entry))) { if (t.st === undefined) { t.st = tStamp(entry); await idbSet(key, t); } TECHC.set(entry.path, { bad: techIsBad(t), st: t.st }); return t; }
   if (!/\.strm$/i.test(entry.path)) throw new Error("local");
   const txt = await textOf(entry), line = txt.replace(/^﻿/, "").split(/\r?\n/).map(x => x.trim()).find(x => x && !x.startsWith("#"));
   if (!line || !/^https?:/i.test(line)) throw new Error("local");
@@ -2560,7 +2560,7 @@ async function techInto(box, entry, force, label){
   if (!box || !entry) return; const tid = box.dataset.tid = entry.path;
   const draw = html => { if (box.isConnected && box.dataset.tid === tid) box.innerHTML = (label ? `<span class="cs">${esc(label)}</span>` : "") + html + ` <button type="button" class="tbtn" data-tech="${esc(tid)}">ℹ Info</button>`; };
   const cached = !force && await idbGet("tech:" + entry.path);
-  if (!cached || cached.v === undefined || cached.st !== tStamp(entry)) draw('<span class="cs">Leyendo info del archivo…</span>');
+  if (!cached || cached.v === undefined || (cached.st !== undefined && cached.st !== tStamp(entry))) draw('<span class="cs">Leyendo info del archivo…</span>');
   try { draw(techHTML(await techGet(entry, force))); } catch(e) { draw(`<span class="cs">${techErr(e && e.message)}</span>`); }
 }
 function techLoad(item, force){ if (item.kind === "movie" && item.entry) return techInto($("#techBox"), item.entry, force); }
