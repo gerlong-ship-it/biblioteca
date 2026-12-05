@@ -983,7 +983,21 @@ function asugShow(inp){
   box.innerHTML = list.map(a => `<div class="sg" data-an="${esc(a.name)}" data-ap="${esc(a.photo || "")}"><span class="av">${a.photo ? `<img alt="" src="${esc(a.photo)}">` : "👤"}</span><span>${esc(a.name)}</span></div>`).join("");
   row.after(box);
 }
-main.addEventListener("input", e => { const cn = e.target.closest(".crow .cn"); if (cn) asugShow(cn); });
+main.addEventListener("input", e => { const cn = e.target.closest(".crow .cn"); if (cn) asugShow(cn); const g = e.target.closest("#e_genres"); if (g) gsugShow(g); });
+main.addEventListener("focusin", e => { const g = e.target.closest("#e_genres"); if (g) gsugShow(g); });
+main.addEventListener("focusout", e => { if (e.target.closest("#e_genres")) setTimeout(() => main.querySelectorAll(".gsug").forEach(x => x.remove()), 150); });
+function gsugShow(inp){
+  main.querySelectorAll(".gsug").forEach(x => x.remove()); if (!PV || !PERS) return;
+  const v = inp.value, at = v.lastIndexOf(","), tok = v.slice(at + 1).trim(), q = norm(tok); if (!q) return;
+  const have = new Set(v.slice(0, at + 1).split(",").map(x => norm(x.trim())).filter(Boolean));
+  const all = new Map(); for (const it of [...PERS.movies, ...PERS.series]) for (const g of itGenres(it)) { const k = norm(g); if (!all.has(k)) all.set(k, g); }
+  for (const g of String(inp.defaultValue || "").split(",").map(x => x.trim()).filter(Boolean)) if (!all.has(norm(g))) all.set(norm(g), g);
+  const list = [...all.entries()].filter(([k]) => !have.has(k) && k !== q && k.includes(q)).sort((a, b) => (b[0].startsWith(q) - a[0].startsWith(q)) || a[1].localeCompare(b[1], "es", { sensitivity: "base" })).slice(0, 8);
+  if (!list.length) return;
+  const box = document.createElement("div"); box.className = "asug gsug"; box.innerHTML = list.map(([, g]) => `<div class="sg" data-gt="${esc(g)}"><span>${esc(g)}</span></div>`).join(""); inp.after(box);
+}
+main.addEventListener("mousedown", e => { const sg = e.target.closest(".gsug .sg"); if (!sg) return; e.preventDefault(); const inp = $("#e_genres"); if (!inp) return; const at = inp.value.lastIndexOf(","); inp.value = (at >= 0 ? inp.value.slice(0, at + 1) + " " : "") + sg.dataset.gt + ", "; inp.focus(); inp.dispatchEvent(new Event("input", { bubbles: true })); });
+main.addEventListener("click", e => { const g = e.target.closest("[data-pgl]"); if (!g || !PV) return; BR.pers = { tab: "gen", sort: "name", dir: 1, genre: g.dataset.pgl, sug: null }; stack = []; PMAN = false; PLIST = false; PFILTER = ""; PEDITING = PDRAFT = PAED = ADRAFT = null; render(); scrollTo(0, 0); });
 main.addEventListener("mousedown", e => { if (e.target.closest(".asug")) e.preventDefault(); });
 main.addEventListener("click", e => {
   const sg = e.target.closest(".asug .sg"); if (!sg || !PDRAFT) return;
@@ -1858,7 +1872,7 @@ $("#settings").addEventListener("click", e => { if (e.target.id === "settings") 
 function toast(m){ const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 3500); }
 
 /* ---------- Versión y actualización ---------- */
-const APP_VERSION = "2026-12-05 a26";
+const APP_VERSION = "2026-12-05 a27";
 async function checkUpdate(msgEl){
   const say = t => { if (msgEl) msgEl.textContent = t; };
   try {
@@ -2137,7 +2151,7 @@ function renderPersDetail(item, keep){
     <div class="hero2" style="background:linear-gradient(140deg,hsl(${hue0} 35% 22%),#101114)">${bg}<div class="detail"><div class="poster">${persPoster(item)}</div><div class="info">
     <h1>${esc(pT(item))}</h1>${ed.tagline ? `<div class="tag">${esc(ed.tagline)}</div>` : ""}
     <div class="meta">${esc(bits)}${ed.rating ? ` · <span class="rate">★ ${(+ed.rating).toFixed(1)}</span>` : ""}</div>
-    ${ed.genres && ed.genres.length ? `<div class="gen">${ed.genres.map(g => `<span>${esc(g)}</span>`).join("")}</div>` : ""}
+    ${ed.genres && ed.genres.length ? `<div class="gen">${ed.genres.map(g => `<span class="gl" data-pgl="${esc(g)}" title="Ver todo lo de esta etiqueta">${esc(g)}</span>`).join("")}</div>` : ""}
     ${ed.overview ? `<div class="ov">${esc(ed.overview)}</div>` : '<p class="cs">Sin sinopsis todavía. Pulsa «✏ Editar» para escribirla.</p>'}
     ${p && p.done ? '<div class="seen" style="margin-bottom:10px">✓ Vista</div>' : ""}
     ${first ? `<button class="btn" data-play="${esc(first.id)}">${series ? (persNext(item) ? `▶ Seguir: T${first.season} E${first.ep}` : "▶ Empezar") : (p && !p.done && p.t > 30 ? "▶ Continuar (" + fmt(p.t) + ")" : "▶ Reproducir")}</button>` : ""}
