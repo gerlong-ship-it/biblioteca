@@ -90,6 +90,7 @@ h2{font-size:20px;margin:26px 0 12px}
 .seasons button.on{background:var(--accent)}
 .epsec{background:var(--bg);margin-top:22px;position:relative;z-index:1}
 .epsec h2{margin-top:0}
+.hero2 .epsec{background:none;margin-top:6px;z-index:auto}.hero2 .epsec h2{font-size:18px;margin:6px 0 10px;text-shadow:0 2px 10px rgba(0,0,0,.9)}.hero2 .epinfo{background:rgba(30,32,38,.82);backdrop-filter:blur(4px)}
 .eplist{display:flex;gap:6px;flex-wrap:wrap}
 .eplist .ep{background:var(--panel2);border:0;color:var(--text);padding:6px 14px;border-radius:16px;font:inherit;position:relative;overflow:hidden}
 .eplist .ep:hover,.eplist .ep:focus-visible{background:#343843;outline:2px solid var(--accent)}
@@ -1020,7 +1021,7 @@ function favButton(item){
   if (item.kind !== "movie" && item.kind !== "series") return;
   const info = main.querySelector(".hero2 .info"); if (!info || info.querySelector(".favbtn")) return;
   const k = favKey(item), on = favSet().has(k), b = document.createElement("button");
-  b.className = "btn ghost favbtn" + (on ? " on" : ""); b.dataset.fav = k; b.style.marginTop = "10px"; b.textContent = on ? "♥ En favoritos" : "♡ Favorito"; info.appendChild(b);
+  b.className = "btn ghost favbtn" + (on ? " on" : ""); b.dataset.fav = k; b.textContent = on ? "♥ En favoritos" : "♡ Favorito"; const sz = item.kind === "series" && info.querySelector(".seasons"); if (sz) { info.insertBefore(b, sz); info.insertBefore(document.createTextNode(" "), b); } else { b.style.marginTop = "10px"; info.appendChild(b); }
 }
 function renderDetail(item, keep){
   try { const r = item.pers ? renderPersDetail(item, keep) : renderDetail0(item, keep); favButton(item); return r; }
@@ -1058,7 +1059,6 @@ function renderDetail0(item, keep){
       <h1>${esc(m && m.title || item.title)}</h1>${m ? metaBlock(m, item) : ""}<div class="meta">${esc(item.year ? item.year + " · " : "")}${seasons.length} temporada${seasons.length > 1 ? "s" : ""} · ${item.eps.length} episodios</div>
       ${(next || item.eps[0]) ? `<button class="btn" data-play="${esc((next ? next.ep : item.eps[0]).id)}">▶ ${next ? `Seguir: T${next.ep.season} E${next.ep.ep}` : "Empezar"}</button>` : ""} <button class="btn ghost" data-ovr="${esc(item.id)}">✏ Editar</button>
       <div class="seasons">${seasons.map(s => `<button data-season="${s}" class="${s === item._season ? "on" : ""}">${s === 0 ? "Especiales" : "Temporada " + s}</button>`).join("")}</div>
-      </div></div></div>
       ${(() => {
         const eps = item.eps.filter(e => e.season === item._season);
         EPINFO = {};
@@ -1073,6 +1073,7 @@ function renderDetail0(item, keep){
         return `<div class="epsec"><h2>${item._season === 0 ? "Especiales" : "Temporada " + item._season} <span class="cs">(${eps.length} episodio${eps.length > 1 ? "s" : ""})</span></h2>
           <div class="eplist">${pills}</div><div class="epinfo" id="epInfo">${nextEp ? epInfoHTML(EPINFO[nextEp.id]) : ""}</div><div class="tech" id="epTech" style="margin-top:10px"></div></div>`;
       })()}
+      </div></div></div>
       ${m ? castHTML(m) : ""}`;
   } else if (item.kind === "album") {
     h += `<div class="detail sqd"><div class="poster">${posterHTML(item, item.artist)}</div><div class="info">
@@ -1873,7 +1874,7 @@ $("#settings").addEventListener("click", e => { if (e.target.id === "settings") 
 function toast(m){ const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 3500); }
 
 /* ---------- Versión y actualización ---------- */
-const APP_VERSION = "2026-12-05 a29";
+const APP_VERSION = "2026-12-05 a30";
 async function checkUpdate(msgEl){
   const say = t => { if (msgEl) msgEl.textContent = t; };
   try {
@@ -2158,14 +2159,14 @@ function renderPersDetail(item, keep){
     ${first ? `<button class="btn" data-play="${esc(first.id)}">${series ? (persNext(item) ? `▶ Seguir: T${first.season} E${first.ep}` : "▶ Empezar") : (p && !p.done && p.t > 30 ? "▶ Continuar (" + fmt(p.t) + ")" : "▶ Reproducir")}</button>` : ""}
     ${p && !p.done && p.t > 30 ? ` <button class="btn ghost" data-play="${esc(item.id)}" data-start="0">Desde el principio</button>` : ""}
     <button class="btn ghost" data-pa="edit">✏ Editar</button>
-    ${series ? `<div class="seasons">${seasons.map(s => `<button data-season="${s}" class="${s === item._season ? "on" : ""}">${s === 0 ? "Especiales" : "Temporada " + s}</button>`).join("")}</div>` : ""}
-    </div></div></div>`;
+    ${series ? `<div class="seasons">${seasons.map(s => `<button data-season="${s}" class="${s === item._season ? "on" : ""}">${s === 0 ? "Especiales" : "Temporada " + s}</button>`).join("")}</div>` : ""}`;
   if (series) {
     h += `<div class="epsec"><h2>${item._season === 0 ? "Especiales" : "Temporada " + item._season} <span class="cs">(${eps.length} episodio${eps.length > 1 ? "s" : ""})</span></h2><div class="eplist">${eps.map(e => {
       const pr = progOf(e.entry.path), pct = pr && !pr.done ? Math.round(pr.t / pr.d * 100) : 0;
       return `<button class="ep${pr && pr.done ? " seen" : ""}" data-play="${esc(e.id)}" title="${esc(e.title)}"${pct ? ` style="--pct:${pct}%"` : ""}>${pr && pr.done ? "✓ " : ""}${e.ep ? "Episodio " + e.ep : esc(e.title || "Episodio")}</button>`;
     }).join("")}</div></div>`;
   }
+  h += `</div></div></div>`;
   if (ed.cast && ed.cast.length) h += `<h2>Reparto</h2><div class="pills">${ed.cast.map(c => { const ph = c.p || aphoto(c.n); return `<button class="pill" data-pa="actorOpen" data-k="${esc(akey(c.n))}" title="Ver la página de ${esc(c.n)}"><span class="av">${ph ? `<img alt="" src="${esc(ph)}">` : esc((c.n || "?")[0])}</span><span class="tx"><b>${esc(c.n)}</b><span>${esc(c.r || "")}</span></span></button>`; }).join("")}</div>`;
   h += `<p class="cs" style="margin-top:20px">🔒 Ficha de Personal: datos puestos a mano, sin consultar TheMovieDB.</p><p class="cs" id="psyncline">${esc(PSYNC)}</p>`;
   main.innerHTML = h;
