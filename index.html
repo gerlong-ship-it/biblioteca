@@ -806,9 +806,9 @@ function render(){
   if ($("#fixPerm")) $("#fixPerm").onclick = () => loadLibrary("refresh", true);
   hydrateImages(main); if (view !== "home") brPost();
   if (view === "home") {
-    mountSliders(main);
-    if (FEATS) FEATS.forEach((f, i) => { if (f.item.meta !== undefined) f._drawn = true; if (getKey()) tileLoad(f, i); });
     startTiles();
+    try { mountSliders(main); } catch(e) { console.warn(e); }
+    if (FEATS) FEATS.forEach((f, i) => { try { if (f.item.meta !== undefined) f._drawn = true; if (getKey()) tileLoad(f, i); } catch(e) {} });
   }
 }
 function renderWelcome(){
@@ -1653,25 +1653,36 @@ function tileRedraw(i){
 function tileOther(i, quiet){
   if (!FEATS || !FEATS[i]) return;
   const nf = pickFeatures(1, FEATS.map(f => f.item.id))[0]; if (!nf) { if (!quiet) toast("No hay más películas para cambiar."); return; }
-  const old = FEATS[i]; FEATS[i] = nf; if (nf.item.meta !== undefined) nf._drawn = true;
+  const old = FEATS[i]; FEATS[i] = nf; nf._t = Date.now(); if (nf.item.meta !== undefined) nf._drawn = true;
   const el = $("#tile" + i), done = () => {
     if (FEATS[i] !== nf) return;
     const e2 = $("#tile" + i); if (!e2) return;
-    e2.outerHTML = tileHTML(i); const n2 = $("#tile" + i); if (n2) n2.classList.add("tin"); mountSliders(main);
+    try { e2.outerHTML = tileHTML(i); } catch(err) { FEATS[i] = old; e2.style.opacity = ""; console.warn("tile", err); return; }
+    const n2 = $("#tile" + i); if (n2) n2.classList.add("tin"); mountSliders(main);
     if (getKey()) tileLoad(nf, i);
   };
   if (el && quiet) { el.style.transition = "opacity .5s"; el.style.opacity = "0"; setTimeout(done, 520); } else done();
 }
-let TILE_MS = 30000, TILE_T = [], TILE_HOV = -1, TILE_TOUCH = 0;
+let TILE_MS = 30000, TILE_T = [], TILE_HOV = -1, TILE_TOUCH = 0, TILE_IV = 0, TILE_ON = false;
+/* Un único reloj que no se reinicia al redibujar: cada destacado recuerda cuándo cambió (f._t). */
 function startTiles(){
-  TILE_T.forEach(clearTimeout); TILE_T.forEach(clearInterval); TILE_T = [];
-  if (!FEATS || view !== "home") return;
-  const tick = i => {
-    if (view !== "home" || query || stack.length || !FEATS || !$("#tile" + i)) return;
-    if (document.hidden || TILE_HOV === i || Date.now() < TILE_TOUCH) { TILE_T.push(setTimeout(() => tick(i), 3000)); return; }
-    tileOther(i, true);
-  };
-  FEATS.forEach((f, i) => TILE_T.push(setTimeout(() => { tick(i); TILE_T.push(setInterval(() => tick(i), TILE_MS)); }, TILE_MS + i * TILE_MS / 4)));
+  if (!TILE_IV) TILE_IV = setInterval(tilesTick, 1000);
+}
+function tilesTick(){
+  const now = Date.now();
+  if (view !== "home" || query || stack.length || !FEATS || !FEATS.length || document.hidden || !$("#tile0")) { TILE_ON = false; return; }
+  if (!TILE_ON) { TILE_ON = true; FEATS.forEach((f, i) => { if (f) f._t = now + i * TILE_MS / 4; }); return; }
+  let pick = -1; // el que más tiempo lleva esperando
+  for (let i = 0; i < FEATS.length; i++) {
+    const f = FEATS[i]; if (!f) continue;
+    if (!f._t) f._t = now;
+    if (now - f._t < TILE_MS || TILE_HOV === i || now < TILE_TOUCH || !$("#tile" + i)) continue;
+    if (pick < 0 || f._t < FEATS[pick]._t) pick = i;
+  }
+  if (pick < 0) return;
+  const f = FEATS[pick];
+  try { tileOther(pick, true); } catch(e) { console.warn("tile", e); }
+  if (FEATS[pick]) FEATS[pick]._t = now; f._t = now;
 }
 main.addEventListener("mouseover", e => { const t = e.target.closest && e.target.closest(".tile"); TILE_HOV = t ? +t.id.replace("tile", "") : -1; });
 main.addEventListener("mouseleave", () => { TILE_HOV = -1; });
@@ -1874,7 +1885,7 @@ $("#settings").addEventListener("click", e => { if (e.target.id === "settings") 
 function toast(m){ const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 3500); }
 
 /* ---------- Versión y actualización ---------- */
-const APP_VERSION = "2026-12-05 a30";
+const APP_VERSION = "2026-12-06 a31";
 async function checkUpdate(msgEl){
   const say = t => { if (msgEl) msgEl.textContent = t; };
   try {
