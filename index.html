@@ -2574,25 +2574,27 @@ function techHTML(t){
 }
 const FAILS = new Map(); let TECHREADY = false; const TECHC = new Map(), tStamp = en => en.mtime || 0, tKnown = en => { const c = TECHC.get(en.path); return !!c && (c.st === undefined || c.st === tStamp(en)); }, tBad = en => tKnown(en) && TECHC.get(en.path).bad, techIsBad = t => !!(t && ((t.v && (t.v.bits > 8 || t.v.codec === "HEVC")) || (t.a || []).some(a => a.codec === "EAC3")));
 (async () => { try { const db = await idb(); const st = db.transaction("kv").objectStore("kv"); st.openCursor().onsuccess = e => { const c = e.target.result; if (!c) return; if (typeof c.key === "string" && c.key.startsWith("tech:") && c.value && c.value.v !== undefined) TECHC.set(c.key.slice(5), { bad: techIsBad(c.value), st: c.value.st }); else if (typeof c.key === "string" && c.key.startsWith("techfail:") && c.value) FAILS.set(c.key.slice(9), c.value); c.continue(); }; st.transaction.oncomplete = () => { TECHREADY = true; try { if (LIB && BRD && BR[BRD.ctx] && BR[BRD.ctx].tab === "atv") brRerender(); else scanUI(); } catch(e) {} }; } catch(e) {} })();
-async function techGet(entry, force){
+async function techGet(entry, force, verify){
   const key = "tech:" + entry.path; let t = force ? null : await idbGet(key);
-  if (t && t.v !== undefined && (t.st === undefined || t.st === tStamp(entry))) { if (t.st === undefined) { t.st = tStamp(entry); await idbSet(key, t); } TECHC.set(entry.path, { bad: techIsBad(t), st: t.st }); return t; }
+  const fresh = t && t.v !== undefined && (t.st === undefined || t.st === tStamp(entry));
+  if (fresh && !verify) { if (t.st === undefined) { t.st = tStamp(entry); await idbSet(key, t); } TECHC.set(entry.path, { bad: techIsBad(t), st: t.st }); return t; }
   if (!/\.strm$/i.test(entry.path)) throw new Error("notstrm");
   let txt; try { txt = await textOf(entry); } catch(e) { throw new Error("strmread"); }
   const line = txt.replace(/^\uFEFF/, "").split(/\r?\n/).map(x => x.trim()).find(x => x && !x.startsWith("#"));
   if (!line) throw new Error("emptystrm");
   if (!/^https?:/i.test(line)) throw new Error("badstrm");
+  if (fresh && t.url === line) { if (t.st === undefined) { t.st = tStamp(entry); await idbSet(key, t); } TECHC.set(entry.path, { bad: techIsBad(t), st: t.st }); return t; }
   try { t = await techRead(line); } catch(e) { const m = e && e.message; if (/^(norange|fmt|nomoov|big|http\d+)$/.test(m)) throw e; throw new Error("net"); }
-  t.st = tStamp(entry); await idbSet(key, t); if (FAILS.delete(entry.path)) idbDel("techfail:" + entry.path); TECHC.set(entry.path, { bad: techIsBad(t), st: t.st }); return t;
+  t.st = tStamp(entry); t.url = line; await idbSet(key, t); if (FAILS.delete(entry.path)) idbDel("techfail:" + entry.path); TECHC.set(entry.path, { bad: techIsBad(t), st: t.st }); return t;
 }
 const techPerm = m => /^(notstrm|badstrm|emptystrm|fmt|nomoov|big|local)$/.test(m || "");
 const techErr = m => /^http\d+$/.test(m || "") ? "El enlace no responde (error " + m.slice(4) + "): puede estar caído o caducado." : m === "notstrm" ? "No es un archivo .strm (es un vídeo normal): no puedo leerlo desde aquí." : m === "badstrm" ? "El .strm no tiene un enlace web (empieza por http)." : m === "emptystrm" ? "El .strm está vacío." : m === "strmread" ? "No pude abrir el .strm (Dropbox no respondió)." : m === "big" ? "El archivo tiene los datos de pistas demasiado lejos." : m === "net" ? "El servidor no contestó o bloquea la lectura (red, límite de peticiones o permisos)." : m === "norange" ? "Ese servidor no deja leer solo el principio del archivo." : m === "fmt" ? "Formato de archivo que no sé leer (solo MP4 y MKV)." : m === "nomoov" ? "No encontré los datos de pistas al principio del archivo." : m === "local" ? "Solo leo archivos con enlace web (.strm)." : "No pude leer el archivo desde el navegador (probablemente el servidor lo bloquea).";
 async function techInto(box, entry, force, label){
   if (!box || !entry) return; const tid = box.dataset.tid = entry.path;
-  const draw = html => { if (box.isConnected && box.dataset.tid === tid) box.innerHTML = (label ? `<span class="cs">${esc(label)}</span>` : "") + html + ` <button type="button" class="tbtn" data-tech="${esc(tid)}">ℹ Info</button>`; };
+  const draw = html => { if (box.isConnected && box.dataset.tid === tid) box.innerHTML = (label ? `<span class="cs">${esc(label)}</span>` : "") + html + ` <button type="button" class="tbtn" data-tech="${esc(tid)}">↻ Releer info</button>`; };
   const cached = !force && await idbGet("tech:" + entry.path);
   if (!cached || cached.v === undefined || (cached.st !== undefined && cached.st !== tStamp(entry))) draw('<span class="cs">Leyendo info del archivo…</span>');
-  try { draw(techHTML(await techGet(entry, force))); } catch(e) { draw(`<span class="cs">${techErr(e && e.message)}</span>`); }
+  try { draw(techHTML(await techGet(entry, force, true))); } catch(e) { draw(`<span class="cs">${techErr(e && e.message)}</span>`); }
 }
 function techLoad(item, force){ if (item.kind === "movie" && item.entry) return techInto($("#techBox"), item.entry, force); }
 document.addEventListener("click", e => { const b = e.target.closest("[data-tech]"); if (!b) return; const box = b.closest(".tech"); const ent = TECHENT.get(b.dataset.tech); if (box && ent) techInto(box, ent, true, box.dataset.lab); });
