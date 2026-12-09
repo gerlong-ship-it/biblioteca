@@ -1912,7 +1912,7 @@ $("#settings").addEventListener("click", e => { if (e.target.id === "settings") 
 function toast(m){ const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 3500); }
 
 /* ---------- Versión y actualización ---------- */
-const APP_VERSION = "2026-12-09 a38";
+const APP_VERSION = "2026-12-09 a39";
 async function checkUpdate(msgEl){
   const say = t => { if (msgEl) msgEl.textContent = t; };
   try {
@@ -2676,6 +2676,31 @@ main.addEventListener("click", e => { const g = e.target.closest("[data-gl]"); i
 let epHoverT;
 function epTech(e){ if (!e || !e.entry) return; TECHENT.set(e.entry.path, e.entry); const bx = $("#epTech"); if (bx) { bx.dataset.lab = ""; clearTimeout(epHoverT); const c = tKnown(e.entry); epHoverT = setTimeout(() => techInto($("#epTech"), e.entry, false), c ? 0 : 500); } }
 /* escaneo suave de toda la biblioteca */
+
+/* ---- copia de lo leído en Dropbox (para no perderlo y compartirlo entre PC e iPad) ---- */
+const TECHCLOUD = "_mibiblioteca-tech.json";
+const techCloudSrc = () => getSources().find(x => x.type === "dropbox");
+async function techCloudPush(quiet){
+  const src = techCloudSrc(); if (!src || !lsGet(DK.ref)) { if (!quiet) toast("Hace falta una carpeta de Dropbox."); return; }
+  try {
+    const path = normFolder(src.path) + "/" + TECHCLOUD; let remote = {}, rev = null;
+    try { const rd = await dbxGetText(path); if (rd && rd.text) { remote = (JSON.parse(rd.text).items) || {}; rev = rd.rev || null; } } catch(e) {}
+    const items = { ...remote }; let n = 0;
+    const db = await idb(); const keys = await new Promise(r => { const q = db.transaction("kv").objectStore("kv").getAllKeys(); q.onsuccess = () => r(q.result); q.onerror = () => r([]); });
+    for (const k of keys) if (typeof k === "string" && k.startsWith("tech:")) { const v = await idbGet(k); if (v && v.v !== undefined) { items[k.slice(5)] = v; n++; } }
+    await dbxUploadText(path, JSON.stringify({ v: 1, at: Date.now(), items }), rev);
+    if (!quiet) toast("Guardado en Dropbox: " + Object.keys(items).length + " archivos leídos.");
+  } catch(e) { if (!quiet) toast("No pude guardar en Dropbox: " + String(e.message || e).slice(0, 80)); }
+}
+async function techCloudPull(){
+  const src = techCloudSrc(); if (!src || !lsGet(DK.ref)) return toast("Hace falta una carpeta de Dropbox.");
+  try {
+    const rd = await dbxGetText(normFolder(src.path) + "/" + TECHCLOUD); if (!rd || !rd.text) return toast("Todavía no hay copia en Dropbox. Pulsa «Guardar lo leído» en el aparato que sí lo tiene.");
+    const items = JSON.parse(rd.text).items || {}; let add = 0;
+    for (const [path, v] of Object.entries(items)) { if (!v || v.v === undefined) continue; const cur = await idbGet("tech:" + path); if (!cur || cur.v === undefined) { await idbSet("tech:" + path, v); TECHC.set(path, { bad: techIsBad(v), st: v.st }); add++; } }
+    toast("Traídos de Dropbox: " + add + " archivos leídos."); if (BRD && BR[BRD.ctx] && BR[BRD.ctx].tab === "atv") brRerender(); else scanUI();
+  } catch(e) { toast("No pude traer de Dropbox: " + String(e.message || e).slice(0, 80)); }
+}
 const SCAN = { run: false, q: [], done: 0, total: 0, errs: 0, last: "", fail: 0 };
 const itemFlag = x => x.kind === "movie" ? !!(x.entry && tBad(x.entry)) : x.kind === "series" ? x.eps.some(e => e.entry && tBad(e.entry)) : false;
 function scanEntries(){ const out = []; for (const m of LIB.movies) if (m.entry) out.push(m.entry); for (const sr of LIB.series) for (const e of sr.eps) if (e.entry) out.push(e.entry); return out; }
@@ -2689,6 +2714,7 @@ function scanHTML(){
   return `<div class="scanbox" id="scanBox"><div><b>Escanear todas</b> <span class="cs">Lee la info técnica de cada archivo, poco a poco (2 a la vez), para llenar este filtro. Puedes pausar y seguir otro día: lo ya leído no se repite, y los que no se pueden leer se apartan.</span></div>
   <div class="scanbar"><i style="width:${pct}%"></i></div><div class="cs" id="scanTxt">${known} de ${tot} leídos${SCAN.last ? " · " + esc(SCAN.last) : ""}</div>
   ${fl.length ? `<button type="button" class="flink" data-scan="fails">⚠ ${fl.length} no legibles — ${SCAN.showF ? "ocultar lista ▲" : "ver cuáles y por qué ▼"}</button>` : ""}${list}
+  <div class="btns"><button class="btn ghost" data-scan="cloudpull">☁ Traer lo leído de Dropbox</button> <button class="btn ghost" data-scan="cloudpush">☁ Guardar lo leído en Dropbox</button></div>
   <div class="btns"><button class="btn" data-scan="${SCAN.run ? "pause" : "start"}">${SCAN.run ? "⏸ Pausar" : known && known + fl.length < tot ? "▶ Seguir escaneando" : "▶ Escanear todas"}</button></div></div>`;
 }
 function scanUI(){ const b = $("#scanBox"); if (b) { const op = b.querySelector("details") && b.querySelector("details").open; const w = document.createElement("div"); w.innerHTML = scanHTML(); if (op && w.querySelector("details")) w.querySelector("details").open = true; b.replaceWith(w.firstChild); } }
@@ -2711,10 +2737,10 @@ async function scanRun(retry){
     }
   };
   await Promise.all([worker(), worker()]);
-  const wasRun = SCAN.run; SCAN.run = false; if (wasRun && i >= q.length) SCAN.last = "Terminado";
+  const wasRun = SCAN.run; SCAN.run = false; if (wasRun && i >= q.length) SCAN.last = "Terminado"; techCloudPush(true);
   if (BRD && BR[BRD.ctx] && BR[BRD.ctx].tab === "atv") brRerender(); else scanUI();
 }
-main.addEventListener("click", e => { const fo = e.target.closest("[data-failopen]"); if (fo) { e.preventDefault(); const it = findById(fo.dataset.failopen); if (it) { stack.push(it); render(); } return; } const b = e.target.closest("[data-scan]"); if (!b) return; if (b.dataset.scan === "start") scanRun(); else if (b.dataset.scan === "retry") scanRun(true); else if (b.dataset.scan === "fails") { SCAN.showF = !SCAN.showF; scanUI(); } else { SCAN.run = false; SCAN.last = "Pausado"; } });
+main.addEventListener("click", e => { const fo = e.target.closest("[data-failopen]"); if (fo) { e.preventDefault(); const it = findById(fo.dataset.failopen); if (it) { stack.push(it); render(); } return; } const b = e.target.closest("[data-scan]"); if (!b) return; if (b.dataset.scan === "start") scanRun(); else if (b.dataset.scan === "retry") scanRun(true); else if (b.dataset.scan === "cloudpull") techCloudPull(); else if (b.dataset.scan === "cloudpush") techCloudPush(); else if (b.dataset.scan === "fails") { SCAN.showF = !SCAN.showF; scanUI(); } else { SCAN.run = false; SCAN.last = "Pausado"; } });
 async function cfgInfo(){
   let per = "", st = "";
   try { per = navigator.storage && navigator.storage.persisted ? (await navigator.storage.persisted()) : null; } catch(e) {}
