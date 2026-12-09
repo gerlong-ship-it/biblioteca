@@ -1889,7 +1889,7 @@ $("#settings").addEventListener("click", e => { if (e.target.id === "settings") 
 function toast(m){ const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 3500); }
 
 /* ---------- Versión y actualización ---------- */
-const APP_VERSION = "2026-12-09 a35";
+const APP_VERSION = "2026-12-09 a36";
 async function checkUpdate(msgEl){
   const say = t => { if (msgEl) msgEl.textContent = t; };
   try {
@@ -1959,9 +1959,11 @@ function pvLock(why){
   if (why) toast(why);
 }
 function pvTouch(){ if (!PV) return; clearTimeout(pvIdleT); pvIdleT = setTimeout(pvIdle, 5 * 60 * 1000); }
-function pvIdle(){ if (!PV) return; if (VCUR && VCUR.entry.path.startsWith(PREF) && !video.paused) return pvTouch(); pvLock("Personal se bloqueó por inactividad."); }
+function pvPlaying(){ try { return !!(VCUR && VCUR.entry.path.startsWith(PREF) && vp.classList.contains("on") && (!video.paused || video.webkitCurrentPlaybackTargetIsWireless || (video.remote && video.remote.state === "connected") || (video.remote && video.remote.state === "connecting"))); } catch(e) { return false; } }
+function pvHideLock(){ if (!PV) return; if (pvPlaying()) { pvHideT = setTimeout(pvHideLock, 60000); return; } pvLock("Personal se bloqueó al salir de la página."); }
+function pvIdle(){ if (!PV) return; if (pvPlaying()) return pvTouch(); pvLock("Personal se bloqueó por inactividad."); }
 ["pointerdown", "keydown", "touchstart", "wheel"].forEach(ev => addEventListener(ev, pvTouch, { passive: true, capture: true }));
-document.addEventListener("visibilitychange", () => { if (!PV) return; if (document.hidden) pvHideT = setTimeout(() => pvLock("Personal se bloqueó al salir de la página."), 300000); else clearTimeout(pvHideT); });
+document.addEventListener("visibilitychange", () => { if (!PV) return; if (document.hidden) { clearTimeout(pvHideT); pvHideT = setTimeout(pvHideLock, 300000); } else clearTimeout(pvHideT); });
 /* ---- formulario de contraseña (pantalla y ventana) ---- */
 async function pvForm(box, done){
   const exists = !!(await idbGet(PV_KEY));
