@@ -686,6 +686,26 @@ function parse(entries){
       albums.get(key).tracks.push({ id: "t:" + e.path, kind: "track", n: tm ? +tm[2] + (tm[1] ? +tm[1] * 100 : 0) : 0, title: (tm ? tm[3] : fn).replace(/_/g, " ").trim(), entry: e, album: albums.get(key) });
     }
   }
+  /* la misma película/episodio venida de dos carpetas (p. ej. la local y la de Dropbox) se cuenta una sola vez */
+  const leafOf = it => baseOf(it.entry.path).toLowerCase();
+  const dm = new Map(), mv2 = [];
+  for (const m of movies) {
+    const k = m.tmdb ? "t" + m.tmdb : "f" + leafOf(m) + "|" + (m.year || ""), f = dm.get(k);
+    if (!f) { dm.set(k, m); mv2.push(m); continue; }
+    if (m.newAt > 0 && (!f.newAt || m.newAt < f.newAt)) f.newAt = m.newAt;
+    if (m.added > 0 && (!f.added || m.added < f.added)) f.added = m.added;
+  }
+  movies.length = 0; movies.push(...mv2);
+  for (const sr of seriesMap.values()) {
+    const em = new Map(), e2 = [];
+    for (const e of sr.eps) {
+      const k = e.ep ? e.season + "x" + e.ep : "f" + leafOf(e), f = em.get(k);
+      if (!f) { em.set(k, e); e2.push(e); continue; }
+      if (e.newAt > 0 && (!f.newAt || e.newAt < f.newAt)) f.newAt = e.newAt;
+      if (e.added > 0 && (!f.added || e.added < f.added)) f.added = e.added;
+    }
+    sr.eps = e2;
+  }
   const series = [...seriesMap.values()];
   series.forEach(s => s.eps.sort((a, b) => a.season - b.season || a.ep - b.ep || a.entry.path.localeCompare(b.entry.path)));
   const albumList = [...albums.values()];
@@ -1912,7 +1932,7 @@ $("#settings").addEventListener("click", e => { if (e.target.id === "settings") 
 function toast(m){ const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 3500); }
 
 /* ---------- Versión y actualización ---------- */
-const APP_VERSION = "2026-12-09 a41";
+const APP_VERSION = "2026-12-09 a42";
 async function checkUpdate(msgEl){
   const say = t => { if (msgEl) msgEl.textContent = t; };
   try {
