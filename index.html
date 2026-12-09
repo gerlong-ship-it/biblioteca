@@ -1912,7 +1912,7 @@ $("#settings").addEventListener("click", e => { if (e.target.id === "settings") 
 function toast(m){ const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 3500); }
 
 /* ---------- Versión y actualización ---------- */
-const APP_VERSION = "2026-12-09 a40";
+const APP_VERSION = "2026-12-09 a41";
 async function checkUpdate(msgEl){
   const say = t => { if (msgEl) msgEl.textContent = t; };
   try {
@@ -2692,7 +2692,7 @@ async function techCloudPush(quiet){
     for (const k of keys) if (typeof k === "string" && k.startsWith("tech:")) { const v = await idbGet(k); if (v && v.v !== undefined) { items[k.slice(5)] = v; n++; } }
     await dbxUploadText(path, JSON.stringify({ v: 1, at: Date.now(), items }), rev);
     if (!quiet) toast("Guardado en Dropbox: " + Object.keys(items).length + " archivos leídos.");
-  } catch(e) { if (!quiet) toast("No pude guardar en Dropbox: " + String(e.message || e).slice(0, 80)); }
+  } catch(e) { const sc = /missing_scope|insufficient_scope|files\.content\.write/.test(String(e.message || e)); if (!quiet) { if (sc) { try { openSettings("⚠ El Dropbox de este aparato solo puede leer, y para guardar necesita un permiso nuevo. Pulsa «1. Autorizar en Dropbox», acepta el permiso, pega el código y pulsa «2. Conectar». Luego vuelve a «⚠ Apple TV» y repite.", "dbx"); } catch(e2) { toast("Hay que volver a conectar Dropbox en ⚙ Ajustes (pasos 1 y 2)."); } } else toast("No pude guardar en Dropbox: " + String(e.message || e).slice(0, 80)); } }
 }
 async function techCloudPull(){
   if (!techCloudOk()) return toast(TECHNOCON);
