@@ -94,6 +94,7 @@ h2{font-size:20px;margin:26px 0 12px}
 .eplist{display:flex;gap:6px;flex-wrap:wrap}
 .eplist .ep{background:var(--panel2);border:0;color:var(--text);padding:6px 14px;border-radius:16px;font:inherit;position:relative;overflow:hidden}
 .eplist .ep:hover,.eplist .ep:focus-visible{background:#343843;outline:2px solid var(--accent)}
+.eplist .ep.sel{outline:2px solid var(--accent);background:#343843}
 .eplist .ep.seen{color:var(--muted)}
 .eplist .ep[style*="--pct"]{background:linear-gradient(90deg,rgba(82,181,75,.55) var(--pct),var(--panel2) var(--pct))}
 .epinfo{background:var(--panel);border-radius:10px;padding:14px 18px;margin-top:14px;max-width:820px;line-height:1.5;min-height:64px}
@@ -1102,7 +1103,15 @@ function renderDetail0(item, keep){
   }
 }
 let EPINFO = {};
-function epInfoHTML(i){ if (!i) return ""; return `<b>${esc(i.tag)}${i.name ? " · " + esc(i.name) : ""}</b>${i.ov ? `<div>${esc(i.ov)}</div>` : '<div class="cs">Sin sinopsis.</div>'}`; }
+const TOUCHEP = matchMedia("(hover:none)").matches;
+function epInfoHTML(i){ if (!i) return ""; return `<b>${esc(i.tag)}${i.name ? " · " + esc(i.name) : ""}</b>${i.ov ? `<div>${esc(i.ov)}</div>` : '<div class="cs">Sin sinopsis.</div>'}${TOUCHEP ? `<p><button class="btn" data-play="${esc(i.id)}">▶ Reproducir</button></p>` : ""}`; }
+main.addEventListener("click", e => {
+  if (!TOUCHEP) return; const b = e.target.closest(".eplist .ep"); const it = stack[stack.length - 1]; if (!b || !EPINFO[b.dataset.play] || !it || it.pers) return;
+  e.stopPropagation(); e.preventDefault();
+  main.querySelectorAll(".eplist .ep.sel").forEach(x => x.classList.remove("sel")); b.classList.add("sel");
+  const el = $("#epInfo"); if (el) el.innerHTML = epInfoHTML(EPINFO[b.dataset.play]); epTech(epById(b.dataset.play));
+  if (el) el.scrollIntoView({ block: "nearest", behavior: "smooth" });
+}, true);
 main.addEventListener("mouseover", e => { const b = e.target.closest(".ep"); if (b && EPINFO[b.dataset.play]) { const el = $("#epInfo"); if (el) el.innerHTML = epInfoHTML(EPINFO[b.dataset.play]); epTech(epById(b.dataset.play)); } });
 main.addEventListener("focusin", e => { const b = e.target.closest(".ep"); if (b && EPINFO[b.dataset.play]) { const el = $("#epInfo"); if (el) el.innerHTML = epInfoHTML(EPINFO[b.dataset.play]); epTech(epById(b.dataset.play)); } });
 const epById = id => { const it = stack[stack.length - 1]; return it && it.eps ? it.eps.find(x => x.id === id) : null; };
@@ -1903,7 +1912,7 @@ $("#settings").addEventListener("click", e => { if (e.target.id === "settings") 
 function toast(m){ const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 3500); }
 
 /* ---------- Versión y actualización ---------- */
-const APP_VERSION = "2026-12-09 a37";
+const APP_VERSION = "2026-12-09 a38";
 async function checkUpdate(msgEl){
   const say = t => { if (msgEl) msgEl.textContent = t; };
   try {
