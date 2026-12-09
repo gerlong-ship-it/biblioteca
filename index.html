@@ -876,7 +876,7 @@ function peopleHTML(ctx, items, st){
 function brHTML(ctx, items, cardFn, hyd){
   const st = BR[ctx] || (BR[ctx] = { tab: "all", sort: "name", dir: 1, genre: "", sug: null });
   const favs = favSet();
-  const tabs = ctx === "pers" ? [["all", "Todo"], ["movies", "Películas"], ["series", "Series"]] : [["all", ctx === "series" ? "Series" : "Películas"]];
+  const tabs = ctx === "pers" ? [["all", "Inicio"], ["movies", "Películas"]] : [["all", ctx === "series" ? "Series" : "Películas"]];
   tabs.push(["sug", "Sugerencias"]);
   if (items.some(x => itAdded(x) > 0)) tabs.push(["rec", "Recientes"]);
   const gens = new Map(); for (const x of items) for (const g of itGenres(x)) gens.set(g, (gens.get(g) || 0) + 1);
@@ -899,6 +899,10 @@ function brHTML(ctx, items, cardFn, hyd){
   if (st.tab === "act" || st.tab === "dir") {
     BRD = { ctx, list: [], cardFn: x => "", n: 0, grid: null, letters: {}, tok: ++BRTOK };
     return `<div class="brwrap"><div class="subnav">${tabs.map(([k, l]) => `<button data-br="tab" data-t="${k}" class="${k === st.tab ? "on" : ""}">${l}</button>`).join("")}</div>${peopleHTML(ctx, items, st)}</div>`;
+  }
+  if (ctx === "pers" && st.tab === "all") {
+    BRD = { ctx, list: [], cardFn: x => "", n: 0, grid: null, letters: {}, tok: ++BRTOK };
+    return `<div class="brwrap"><div class="subnav">${tabs.map(([k, l]) => `<button data-br="tab" data-t="${k}" class="${k === st.tab ? "on" : ""}">${l}</button>`).join("")}</div><div style="margin-top:16px">${persHomeHTML(items)}</div></div>`;
   }
   const cf = x => withFav(cardFn(x), x, favs);
   const ordered = st.tab === "atv" || st.tab === "all" || st.tab === "movies" || st.tab === "series" || st.tab === "fav" || (st.tab === "gen" && st.genre);
@@ -1885,7 +1889,7 @@ $("#settings").addEventListener("click", e => { if (e.target.id === "settings") 
 function toast(m){ const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 3500); }
 
 /* ---------- Versión y actualización ---------- */
-const APP_VERSION = "2026-12-09 a34";
+const APP_VERSION = "2026-12-09 a35";
 async function checkUpdate(msgEl){
   const say = t => { if (msgEl) msgEl.textContent = t; };
   try {
@@ -2106,6 +2110,49 @@ function persPoster(it){
   if (ed.poster) return `<img alt="" src="${esc(ed.poster)}">`;
   return `<div class="pslot" data-pid="${esc(it.id)}">${placeholder(pT(it), "")}</div>`;
 }
+/* ---- Inicio de Personal: 4 destacados al azar (solo Personal, sin TMDB) ---- */
+let PFE = null, PF_HOV = -1, PF_TOUCH = 0, PF_IV = 0, PF_ON = false;
+const pfPool = () => { const mv = PERS ? PERS.movies : []; return mv.length >= 4 || !PERS ? mv : mv.concat(PERS.series); };
+function pfPick(n, ex){ const e = new Set(ex || []); return shuffled(pfPool().filter(x => !e.has(x.id))).slice(0, n).map(item => ({ item })); }
+function pfTile(i){
+  const f = PFE[i]; if (!f) return "";
+  const it = f.item, ed = it.ed || {}, tgt = it.kind === "series" ? it.eps[0] : it;
+  const pr = progOf(tgt.entry.path), resume = pr && !pr.done && pr.t > 30;
+  const bits = [pY(it), ed.runtime ? ed.runtime + " min" : "", (ed.genres || []).slice(0, 3).join(", ")].filter(Boolean).join(" · ");
+  return `<div class="hero2 home tile" id="ptile${i}" style="background:linear-gradient(140deg,hsl(${hue(pT(it))} 35% 22%),#101114)">${slHTML(bgList(ed))}
+    <div class="hc"><h1>${esc(pT(it))}</h1><div class="meta">${esc(bits)}${ed.rating ? ` · <span class="rate">★ ${(+ed.rating).toFixed(1)}</span>` : ""}</div>
+    <div class="ov">${esc(ed.overview || "")}</div>
+    <div class="btns"><button class="btn" data-play="${esc(tgt.id)}">▶ ${resume ? "Continuar" : "Reproducir"}</button><button class="btn ghost" data-id="${esc(it.id)}">ℹ Más info</button><button class="btn ghost" data-pother="${i}">🎲 Otra</button></div></div></div>`;
+}
+function persHomeHTML(items){
+  if (!PFE || PFE.some(f => !pfPool().includes(f.item))) PFE = pfPick(4);
+  if (!PFE.length) return '<p class="cs">Todavía no hay películas en Personal.</p>';
+  return `<div class="hgrid" id="phgrid">${PFE.map((f, i) => pfTile(i)).join("")}</div>`;
+}
+function pfOther(i, quiet){
+  if (!PFE || !PFE[i]) return;
+  const nf = pfPick(1, PFE.map(f => f.item.id))[0]; if (!nf) { if (!quiet) toast("No hay más películas para cambiar."); return; }
+  const old = PFE[i]; PFE[i] = nf; nf._t = Date.now();
+  const el = $("#ptile" + i), done = () => {
+    if (PFE[i] !== nf) return; const e2 = $("#ptile" + i); if (!e2) return;
+    try { e2.outerHTML = pfTile(i); } catch(err) { PFE[i] = old; e2.style.opacity = ""; return; }
+    const n2 = $("#ptile" + i); if (n2) n2.classList.add("tin"); mountSliders(main);
+  };
+  if (el && quiet) { el.style.transition = "opacity .5s"; el.style.opacity = "0"; setTimeout(done, 520); } else done();
+}
+function pfTick(){
+  const now = Date.now();
+  if (view !== "personal" || !PV || query || stack.length || PEDITING || PMAN || PLIST || PAED || document.hidden || !PFE || !PFE.length || !$("#ptile0") || vp.classList.contains("on")) { PF_ON = false; return; }
+  if (!PF_ON) { PF_ON = true; PFE.forEach((f, i) => { if (f) f._t = now + i * TILE_MS / 4; }); return; }
+  let pick = -1;
+  for (let i = 0; i < PFE.length; i++) { const f = PFE[i]; if (!f) continue; if (!f._t) f._t = now; if (now - f._t < TILE_MS || PF_HOV === i || now < PF_TOUCH || !$("#ptile" + i)) continue; if (pick < 0 || f._t < PFE[pick]._t) pick = i; }
+  if (pick < 0) return;
+  const f = PFE[pick]; try { pfOther(pick, true); } catch(e) {} if (PFE[pick]) PFE[pick]._t = now; f._t = now;
+}
+if (!PF_IV) PF_IV = setInterval(pfTick, 1000);
+main.addEventListener("mouseover", e => { const t = e.target.closest && e.target.closest("[id^=ptile]"); PF_HOV = t ? +t.id.replace("ptile", "") : -1; });
+main.addEventListener("touchstart", e => { if (e.target.closest && e.target.closest("[id^=ptile]")) PF_TOUCH = Date.now() + 8000; }, { passive: true });
+main.addEventListener("click", e => { const b = e.target.closest("button[data-pother]"); if (b) { e.stopPropagation(); pfOther(+b.dataset.pother); } }, true);
 function persCard(it){
   const ed = it.ed || {};
   const sub = it.kind === "series" ? (pY(it) ? pY(it) + " · " : "") + it.eps.length + " episodios" : pY(it);
@@ -2138,7 +2185,7 @@ function renderPersonal(){
     h += brHTML("pers", [...PERS.movies, ...PERS.series], persCard, () => persHydrate());
     h += `<p class="cs" style="margin-top:22px">Abre una ficha y pulsa «✏ Editar» para poner carátula, sinopsis, reparto…</p>`;
   }
-  main.innerHTML = h; persHydrate(); if (main.querySelector(".brwrap")) brPost(persFilter);
+  main.innerHTML = h; persHydrate(); if (main.querySelector(".brwrap")) brPost(persFilter); try { mountSliders(main); } catch(e) {}
   const fi = $("#pfilter"); if (fi) { fi.value = PFILTER; persFilter(); }
 }
 function persFilter(){ const q = norm(PFILTER); main.querySelectorAll(".card[data-pq]").forEach(c => c.style.display = !q || c.dataset.pq.includes(q) ? "" : "none"); }
@@ -2796,7 +2843,7 @@ main.addEventListener("change", async e => {
   } catch(err) { toast("No pude leer esa imagen."); }
 });
 main.addEventListener("input", e => {
-  if (e.target.id === "pfilter") { PFILTER = e.target.value; persFilter(); }
+  if (e.target.id === "pfilter") { PFILTER = e.target.value; if (PFILTER && BR.pers && BR.pers.tab === "all") { BR.pers.tab = "movies"; renderPersonal(); const f2 = $("#pfilter"); if (f2) { f2.focus(); f2.setSelectionRange(f2.value.length, f2.value.length); } return; } persFilter(); }
   if (e.target.id === "afilter") { const q = norm(e.target.value); main.querySelectorAll(".pill[data-q]").forEach(p => p.style.display = !q || p.dataset.q.includes(q) ? "" : "none"); }
 });
 /* ---- actores de Personal ---- */
