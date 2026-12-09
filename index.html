@@ -353,6 +353,7 @@ button.pill{font:inherit;text-align:left;cursor:pointer}
   <textarea id="cfgOut" rows="3" readonly spellcheck="false" placeholder="Aquí aparece el texto copiado" style="width:100%;background:var(--panel2);border:1px solid #3a3d45;color:var(--text);padding:8px;border-radius:6px;margin-top:8px"></textarea>
   <label>En el otro aparato, pega aquí la configuración<textarea id="cfgIn" rows="3" spellcheck="false" autocomplete="off" style="width:100%;background:var(--panel2);border:1px solid #3a3d45;color:var(--text);padding:8px;border-radius:6px"></textarea></label>
   <div class="btns"><button class="btn ghost" id="cfgInGo">Importar configuración</button></div><div id="cfgQMsg" class="cs"></div></div>
+  <div class="sec" id="vlogSec"><h2 style="font-size:18px">🩺 Registro de reproducción</h2><p class="cs">Apunta por qué se para un vídeo (pausa, bloqueo de Personal, pantalla apagada…). Si se te corta, ábrelo después y dime qué pone.</p><textarea id="vlogTxt" rows="7" readonly style="width:100%;background:#1b1d21;color:#ddd;border:1px solid #3a3d45;border-radius:6px;padding:8px;font-size:12px"></textarea><div class="btns"><button class="btn ghost" id="vlogShow">Ver registro</button> <button class="btn ghost" id="vlogClr">Borrar</button></div></div>
   <div class="sec" id="cfgSec"><h2 style="font-size:18px">💾 Mi configuración (para no repetirla)</h2>
   <p class="cs" id="cfgInfo"></p>
   <p>Guarda tus carpetas de Dropbox, la conexión con Dropbox y la clave de TMDB en un texto <b>cifrado con una frase tuya</b>. Si alguna vez el navegador lo pierde todo, lo restauras de un clic. (Las carpetas del equipo no viajan; Personal tiene su propia copia.)</p>
@@ -1270,6 +1271,19 @@ function closeVideo(){
   render();
 }
 $("#vclose").onclick = closeVideo;
+/* ---- registro de reproducción + pantalla encendida durante AirPlay ---- */
+function vlog(m){ try { const a = JSON.parse(localStorage.getItem("mibiblio.vlog") || "[]"); a.push(new Date().toLocaleTimeString("es-ES") + " " + m); localStorage.setItem("mibiblio.vlog", JSON.stringify(a.slice(-60))); } catch(e) {} }
+let WLOCK = null;
+async function wakeOn(){ try { if (WLOCK || !navigator.wakeLock || !VCUR || !(video.webkitCurrentPlaybackTargetIsWireless || (video.remote && video.remote.state === "connected"))) return; WLOCK = await navigator.wakeLock.request("screen"); vlog("pantalla mantenida encendida (AirPlay)"); WLOCK.addEventListener("release", () => { WLOCK = null; }); } catch(e) { vlog("no pude mantener la pantalla encendida (" + (e && e.name) + ")"); } }
+function wakeOff(){ try { if (WLOCK) WLOCK.release(); } catch(e) {} WLOCK = null; }
+["pause", "play", "ended", "waiting", "stalled", "error", "emptied"].forEach(ev => video.addEventListener(ev, () => { if (VCUR || ev === "error") vlog("vídeo: " + ev + " t=" + Math.round(video.currentTime) + (video.webkitCurrentPlaybackTargetIsWireless ? " (AirPlay)" : "") + (document.hidden ? " (página oculta)" : "")); if (ev === "play") wakeOn(); }));
+video.addEventListener("webkitcurrentplaybacktargetiswirelesschanged", () => { vlog("AirPlay " + (video.webkitCurrentPlaybackTargetIsWireless ? "conectado" : "desconectado")); if (video.webkitCurrentPlaybackTargetIsWireless) wakeOn(); });
+document.addEventListener("visibilitychange", () => { if (VCUR) vlog("página " + (document.hidden ? "oculta" : "visible")); if (!document.hidden && VCUR && video.webkitCurrentPlaybackTargetIsWireless) wakeOn(); });
+const _cv = closeVideo; closeVideo = function(){ vlog("cerrar vídeo"); wakeOff(); return _cv.apply(this, arguments); };
+$("#vclose").onclick = () => closeVideo();
+$("#vlogShow").onclick = () => { try { $("#vlogTxt").value = JSON.parse(localStorage.getItem("mibiblio.vlog") || "[]").join("\n") || "(vacío)"; } catch(e) {} };
+$("#vlogClr").onclick = () => { try { localStorage.removeItem("mibiblio.vlog"); } catch(e) {} $("#vlogTxt").value = ""; };
+
 $("#vcast").onclick = async () => {
   try { await video.remote.prompt(); }
   catch(e) { const n = e && e.name; showVmsg(n === "NotFoundError" ? "No encuentro ninguna tele. Mira que el Chromecast esté encendido y en la misma wifi." : n === "NotAllowedError" || n === "AbortError" ? "Envío cancelado." : n === "InvalidStateError" ? "Espera a que el vídeo empiece a cargar y vuelve a pulsar." : "No se pudo enviar a la tele (" + (n || "error") + ")."); }
@@ -1889,7 +1903,7 @@ $("#settings").addEventListener("click", e => { if (e.target.id === "settings") 
 function toast(m){ const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 3500); }
 
 /* ---------- Versión y actualización ---------- */
-const APP_VERSION = "2026-12-09 a36";
+const APP_VERSION = "2026-12-09 a37";
 async function checkUpdate(msgEl){
   const say = t => { if (msgEl) msgEl.textContent = t; };
   try {
@@ -1945,7 +1959,7 @@ async function pvUnlock(pw){
 }
 /* ---- bloqueo ---- */
 function pvLock(why){
-  if (!PV) return;
+  if (!PV) return; vlog("pvLock: " + (why || "sin motivo") + (VCUR ? " [con vídeo]" : ""));
   if (pvSaveT) pvSaveNow();
   PV = PVKEY = PERS = null; PBP = false; PVPW = ""; PSYNC = ""; PSYNCED = false; PMAN = false; PEDITING = PDRAFT = null; PFILTER = ""; PWIPE = false; PLIST = false; PAED = ADRAFT = null;
   clearTimeout(pvIdleT); clearTimeout(pvHideT);
