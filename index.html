@@ -1953,7 +1953,7 @@ $("#settings").addEventListener("click", e => { if (e.target.id === "settings") 
 function toast(m){ const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 3500); }
 
 /* ---------- Versión y actualización ---------- */
-const APP_VERSION = "2026-12-09 a46";
+const APP_VERSION = "2026-12-09 a47";
 async function checkUpdate(msgEl){
   const say = t => { if (msgEl) msgEl.textContent = t; };
   try {
@@ -2744,13 +2744,13 @@ async function techCloudPull(){
   try {
     const rd = await dbxGetText(techCloudPath()); if (!rd || !rd.text) return cmsg("✗ No hay copia en Dropbox (busqué en " + techCloudPath() + "). Pulsa «Guardar lo leído» en el aparato que sí lo tiene.", true);
     const items = {}; for (const [k, v] of Object.entries(JSON.parse(rd.text).items || {})) if (v && v.v !== undefined) items[k.includes("/") ? techKeyOf(k) : k] = v;
-    let add = 0, match = 0, had = 0; const total = Object.keys(items).length;
+    let add = 0, match = 0, had = 0, fixed = 0; const total = Object.keys(items).length;
     for (const en of scanEntries()) {
       const v = items[techKeyOf(en.path)]; if (!v) continue; match++;
-      const cur = await idbGet("tech:" + en.path); if (cur && cur.v !== undefined) { had++; continue; }
+      const cur = await idbGet("tech:" + en.path); if (cur && cur.v !== undefined) { if (cur.st === undefined || cur.st === tStamp(en)) { had++; continue; } fixed++; }
       const t = { ...v, st: tStamp(en) }; await idbSet("tech:" + en.path, t); TECHC.set(en.path, { bad: techIsBad(t), st: t.st }); add++;
     }
-    cmsg((total ? "✓ " : "✗ ") + "Dropbox tiene " + total + " leídos; " + match + " coinciden con tu biblioteca (" + had + " ya los tenías); añadidos ahora: " + add + "." + (total && !match ? " Ninguno coincide: dime y lo reviso." : ""), !match); if (BRD && BR[BRD.ctx] && BR[BRD.ctx].tab === "atv") brRerender(); else scanUI();
+    cmsg((total ? "✓ " : "✗ ") + "Dropbox tiene " + total + " leídos; " + match + " coinciden con tu biblioteca (" + had + " ya los tenías bien, " + fixed + " corregidos); añadidos ahora: " + add + "." + (total && !match ? " Ninguno coincide: dime y lo reviso." : ""), !match); if (BRD && BR[BRD.ctx] && BR[BRD.ctx].tab === "atv") brRerender(); else scanUI();
   } catch(e) { cmsg("✗ No pude traer de Dropbox: " + String(e.message || e).slice(0, 120), true); }
 }
 const cmsg = (m, err) => { SCAN.cmsg = m; SCAN.cerr = !!err; toast(m); try { scanUI(); } catch(e) {} };
