@@ -323,6 +323,7 @@ button.pill{font:inherit;text-align:left;cursor:pointer}
 <div id="settings"><div class="box">
   <h2>Ajustes</h2>
   <p class="cs" id="verLine"></p>
+  <p class="cs"><button class="btn ghost" id="seenAll">Quitar todas las etiquetas NUEVO</button></p>
   <div id="srcSec"><h2 style="font-size:18px">📁 Carpetas de la biblioteca</h2>
   <p>Añade todas las carpetas que quieras: películas o series, del equipo o de Dropbox. Elige el <b>tipo</b> para que se clasifiquen bien (o «Detectar solo»). Con <b>🔒 Personal</b> la carpeta queda oculta, protegida con contraseña y <b>sin consultar TheMovieDB</b>.</p>
   <div id="srcList"></div>
@@ -558,20 +559,39 @@ async function scanHandle(h, progress, pre){
 }
 const sigOf = entries => entries.map(e => e.path).sort().join("\n");
 /* Archivos nuevos: se recuerdan en el navegador qué archivos había la última vez */
+let LASTENTS = [];
+const seenKeyOf = p => { const leaf = p.split("/").pop().toLowerCase(); return (tmdbId(p) || "") + "|" + leaf; };
 async function trackNew(entries, partial){
   const key = "seen:" + rootName, now = Date.now();
   const vids = entries.filter(e => VIDEO.test(e.path) || AUDIO.test(e.path));
+  LASTENTS = entries;
   let seen = await idbGet(key), added = 0, removed = 0;
+  let sk = await idbGet("seenk") || null;
   if (!seen) { seen = {}; vids.forEach(e => seen[e.path] = 0); }
+  if (!sk) { sk = {}; for (const e of vids) if (e.path in seen) sk[seenKeyOf(e.path)] = seen[e.path]; }
   else {
     const cur = new Set(vids.map(e => e.path));
-    for (const e of vids) if (!(e.path in seen)) { seen[e.path] = now; added++; }
+    for (const e of vids) if (!(e.path in seen)) {
+      const k = seenKeyOf(e.path);
+      if (k in sk) seen[e.path] = sk[k];
+      else { seen[e.path] = now; sk[k] = now; added++; }
+    }
     if (!partial && cur.size >= Object.keys(seen).length * 0.5) for (const k in seen) if (!cur.has(k)) { delete seen[k]; removed++; }
   }
-  await idbSet(key, seen);
+  await idbSet(key, seen); await idbSet("seenk", sk);
   entries.forEach(e => { e.first = seen[e.path] || 0; });
   return { added, removed };
 }
+async function markAllSeen(){
+  const key = "seen:" + rootName, seen = {}, sk = (await idbGet("seenk")) || {};
+  LASTENTS.filter(e => VIDEO.test(e.path) || AUDIO.test(e.path)).forEach(e => { seen[e.path] = 0; sk[seenKeyOf(e.path)] = 0; });
+  for (const k in sk) sk[k] = 0;
+  await idbSet(key, seen); await idbSet("seenk", sk);
+  LASTENTS.forEach(e => { e.first = 0; });
+  build(LASTENTS, { refresh: true });
+  toast("Listo: se quitaron todas las etiquetas NUEVO.");
+}
+$("#seenAll").onclick = () => markAllSeen();
 $("#refBtn").onclick = () => rescan(true);
 document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - lastScan > 60000) rescan(false); });
 window.addEventListener("focus", () => { if (Date.now() - lastScan > 60000) rescan(false); });
@@ -1932,7 +1952,7 @@ $("#settings").addEventListener("click", e => { if (e.target.id === "settings") 
 function toast(m){ const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 3500); }
 
 /* ---------- Versión y actualización ---------- */
-const APP_VERSION = "2026-12-09 a42";
+const APP_VERSION = "2026-12-09 a44";
 async function checkUpdate(msgEl){
   const say = t => { if (msgEl) msgEl.textContent = t; };
   try {
