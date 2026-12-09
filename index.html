@@ -579,14 +579,15 @@ async function trackNew(entries, partial){
     if (!partial && cur.size >= Object.keys(seen).length * 0.5) for (const k in seen) if (!cur.has(k)) { delete seen[k]; removed++; }
   }
   await idbSet(key, seen); await idbSet("seenk", sk);
-  entries.forEach(e => { e.first = seen[e.path] || 0; });
+  const cut = (await idbGet("newcut")) || 0;
+  entries.forEach(e => { const f = seen[e.path] || 0; e.first = f > cut ? f : 0; });
   return { added, removed };
 }
 async function markAllSeen(){
   const key = "seen:" + rootName, seen = {}, sk = (await idbGet("seenk")) || {};
   LASTENTS.filter(e => VIDEO.test(e.path) || AUDIO.test(e.path)).forEach(e => { seen[e.path] = 0; sk[seenKeyOf(e.path)] = 0; });
   for (const k in sk) sk[k] = 0;
-  await idbSet(key, seen); await idbSet("seenk", sk);
+  await idbSet(key, seen); await idbSet("seenk", sk); await idbSet("newcut", Date.now());
   LASTENTS.forEach(e => { e.first = 0; });
   build(LASTENTS, { refresh: true });
   toast("Listo: se quitaron todas las etiquetas NUEVO.");
@@ -1952,7 +1953,7 @@ $("#settings").addEventListener("click", e => { if (e.target.id === "settings") 
 function toast(m){ const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 3500); }
 
 /* ---------- Versión y actualización ---------- */
-const APP_VERSION = "2026-12-09 a44";
+const APP_VERSION = "2026-12-09 a45";
 async function checkUpdate(msgEl){
   const say = t => { if (msgEl) msgEl.textContent = t; };
   try {
@@ -2720,6 +2721,7 @@ function epTech(e){ if (!e || !e.entry) return; TECHENT.set(e.entry.path, e.entr
 /* ---- copia de lo leído en Dropbox (para no perderlo y compartirlo entre PC e iPad) ---- */
 const TECHCLOUD = "_mibiblioteca-tech.json";
 const techCloudPath = () => { const d = getSources().find(x => x.type === "dropbox"); let f = d ? normFolder(d.path) : normFolder(lsGet(DK.path) || "/Emby/P1"); f = f.slice(0, f.lastIndexOf("/")) || ""; return (f || "/Emby") + "/" + TECHCLOUD; };
+const techKeyOf = p => { const parts = p.split("/"), leaf = parts.pop().toLowerCase(), t = tmdbId(p); return t ? t + "|" + leaf : (/s\d+e\d+/i.test(leaf) ? parts.slice(-2).join(">").toLowerCase() + "|" : "") + "|" + leaf; };
 const techCloudOk = () => !!lsGet(DK.ref);
 const TECHNOCON = "Este aparato aún no está conectado a Dropbox. Ve a «⚙ Ajustes», busca «Leer los .strm desde Dropbox» y sigue los pasos 1 y 2 (solo hace falta una vez). Luego vuelve aquí.";
 async function techCloudPush(quiet){
@@ -2727,9 +2729,10 @@ async function techCloudPush(quiet){
   try {
     const path = techCloudPath(); let remote = {}, rev = null;
     try { const rd = await dbxGetText(path); if (rd && rd.text) { remote = (JSON.parse(rd.text).items) || {}; rev = rd.rev || null; } } catch(e) {}
-    const items = { ...remote }; let n = 0;
+    const items = {}; let n = 0;
+    for (const [k, v] of Object.entries(remote)) { const nk = k.includes("/") ? techKeyOf(k) : k; if (v && v.v !== undefined) { const c = { ...v }; delete c.st; items[nk] = c; } }
     const db = await idb(); const keys = await new Promise(r => { const q = db.transaction("kv").objectStore("kv").getAllKeys(); q.onsuccess = () => r(q.result); q.onerror = () => r([]); });
-    for (const k of keys) if (typeof k === "string" && k.startsWith("tech:")) { const v = await idbGet(k); if (v && v.v !== undefined) { items[k.slice(5)] = v; n++; } }
+    for (const k of keys) if (typeof k === "string" && k.startsWith("tech:")) { const v = await idbGet(k); if (v && v.v !== undefined) { const c = { ...v }; delete c.st; items[techKeyOf(k.slice(5))] = c; n++; } }
     await dbxUploadText(path, JSON.stringify({ v: 1, at: Date.now(), items }), rev);
     if (!quiet) toast("Guardado en Dropbox: " + Object.keys(items).length + " archivos leídos.");
   } catch(e) { const sc = /missing_scope|insufficient_scope|files\.content\.write/.test(String(e.message || e)); if (!quiet) { if (sc) { try { openSettings("⚠ El Dropbox de este aparato solo puede leer, y para guardar necesita un permiso nuevo. Pulsa «1. Autorizar en Dropbox», acepta el permiso, pega el código y pulsa «2. Conectar». Luego vuelve a «⚠ Apple TV» y repite.", "dbx"); } catch(e2) { toast("Hay que volver a conectar Dropbox en ⚙ Ajustes (pasos 1 y 2)."); } } else toast("No pude guardar en Dropbox: " + String(e.message || e).slice(0, 80)); } }
@@ -2738,8 +2741,13 @@ async function techCloudPull(){
   if (!techCloudOk()) return toast(TECHNOCON);
   try {
     const rd = await dbxGetText(techCloudPath()); if (!rd || !rd.text) return toast("Todavía no hay copia en Dropbox. Pulsa «Guardar lo leído» en el aparato que sí lo tiene.");
-    const items = JSON.parse(rd.text).items || {}; let add = 0;
-    for (const [path, v] of Object.entries(items)) { if (!v || v.v === undefined) continue; const cur = await idbGet("tech:" + path); if (!cur || cur.v === undefined) { await idbSet("tech:" + path, v); TECHC.set(path, { bad: techIsBad(v), st: v.st }); add++; } }
+    const items = {}; for (const [k, v] of Object.entries(JSON.parse(rd.text).items || {})) if (v && v.v !== undefined) items[k.includes("/") ? techKeyOf(k) : k] = v;
+    let add = 0;
+    for (const en of scanEntries()) {
+      const v = items[techKeyOf(en.path)]; if (!v) continue;
+      const cur = await idbGet("tech:" + en.path); if (cur && cur.v !== undefined) continue;
+      const t = { ...v, st: tStamp(en) }; await idbSet("tech:" + en.path, t); TECHC.set(en.path, { bad: techIsBad(t), st: t.st }); add++;
+    }
     toast("Traídos de Dropbox: " + add + " archivos leídos."); if (BRD && BR[BRD.ctx] && BR[BRD.ctx].tab === "atv") brRerender(); else scanUI();
   } catch(e) { toast("No pude traer de Dropbox: " + String(e.message || e).slice(0, 80)); }
 }
