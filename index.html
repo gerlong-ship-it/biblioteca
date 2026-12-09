@@ -1912,7 +1912,7 @@ $("#settings").addEventListener("click", e => { if (e.target.id === "settings") 
 function toast(m){ const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 3500); }
 
 /* ---------- Versión y actualización ---------- */
-const APP_VERSION = "2026-12-09 a39";
+const APP_VERSION = "2026-12-09 a40";
 async function checkUpdate(msgEl){
   const say = t => { if (msgEl) msgEl.textContent = t; };
   try {
@@ -2679,11 +2679,13 @@ function epTech(e){ if (!e || !e.entry) return; TECHENT.set(e.entry.path, e.entr
 
 /* ---- copia de lo leído en Dropbox (para no perderlo y compartirlo entre PC e iPad) ---- */
 const TECHCLOUD = "_mibiblioteca-tech.json";
-const techCloudSrc = () => getSources().find(x => x.type === "dropbox");
+const techCloudPath = () => { const d = getSources().find(x => x.type === "dropbox"); let f = d ? normFolder(d.path) : normFolder(lsGet(DK.path) || "/Emby/P1"); f = f.slice(0, f.lastIndexOf("/")) || ""; return (f || "/Emby") + "/" + TECHCLOUD; };
+const techCloudOk = () => !!lsGet(DK.ref);
+const TECHNOCON = "Este aparato aún no está conectado a Dropbox. Ve a «⚙ Ajustes», busca «Leer los .strm desde Dropbox» y sigue los pasos 1 y 2 (solo hace falta una vez). Luego vuelve aquí.";
 async function techCloudPush(quiet){
-  const src = techCloudSrc(); if (!src || !lsGet(DK.ref)) { if (!quiet) toast("Hace falta una carpeta de Dropbox."); return; }
+  if (!techCloudOk()) { if (!quiet) toast(TECHNOCON); return; }
   try {
-    const path = normFolder(src.path) + "/" + TECHCLOUD; let remote = {}, rev = null;
+    const path = techCloudPath(); let remote = {}, rev = null;
     try { const rd = await dbxGetText(path); if (rd && rd.text) { remote = (JSON.parse(rd.text).items) || {}; rev = rd.rev || null; } } catch(e) {}
     const items = { ...remote }; let n = 0;
     const db = await idb(); const keys = await new Promise(r => { const q = db.transaction("kv").objectStore("kv").getAllKeys(); q.onsuccess = () => r(q.result); q.onerror = () => r([]); });
@@ -2693,9 +2695,9 @@ async function techCloudPush(quiet){
   } catch(e) { if (!quiet) toast("No pude guardar en Dropbox: " + String(e.message || e).slice(0, 80)); }
 }
 async function techCloudPull(){
-  const src = techCloudSrc(); if (!src || !lsGet(DK.ref)) return toast("Hace falta una carpeta de Dropbox.");
+  if (!techCloudOk()) return toast(TECHNOCON);
   try {
-    const rd = await dbxGetText(normFolder(src.path) + "/" + TECHCLOUD); if (!rd || !rd.text) return toast("Todavía no hay copia en Dropbox. Pulsa «Guardar lo leído» en el aparato que sí lo tiene.");
+    const rd = await dbxGetText(techCloudPath()); if (!rd || !rd.text) return toast("Todavía no hay copia en Dropbox. Pulsa «Guardar lo leído» en el aparato que sí lo tiene.");
     const items = JSON.parse(rd.text).items || {}; let add = 0;
     for (const [path, v] of Object.entries(items)) { if (!v || v.v === undefined) continue; const cur = await idbGet("tech:" + path); if (!cur || cur.v === undefined) { await idbSet("tech:" + path, v); TECHC.set(path, { bad: techIsBad(v), st: v.st }); add++; } }
     toast("Traídos de Dropbox: " + add + " archivos leídos."); if (BRD && BR[BRD.ctx] && BR[BRD.ctx].tab === "atv") brRerender(); else scanUI();
