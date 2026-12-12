@@ -295,6 +295,7 @@ button.pill{font:inherit;text-align:left;cursor:pointer}
   <nav id="nav">
     <button data-v="home" class="on">Inicio</button>
     <button data-v="movies">Películas</button>
+    <button data-v="colls">Colecciones</button>
     <button data-v="series">Series</button>
     <button data-v="personal" id="persBtn">🔒 Personal</button>
   </nav>
@@ -833,6 +834,8 @@ function render(){
   const top = stack[stack.length - 1];
   if (top) return renderDetail(top);
   if (query) return renderSearch();
+  if (view === "colls") return renderColls();
+  if (getKey()) setTimeout(collKick, 4000);
   let h = "";
   const M = LIB.movies.filter(match), S = LIB.series.filter(match);
   if (view === "home") {
@@ -1081,6 +1084,7 @@ function renderDetail(item, keep){
 function renderDetail0(item, keep){
   if (item.kind === "actor") return renderActor(item, keep);
   if (item.kind === "ext") return renderExt(item, keep);
+  if (item.kind === "coll") return renderColl(item, keep);
   let h = `<button class="back" id="back">← Volver</button>`;
   if (item.kind === "movie") {
     castRefresh(item); setTimeout(() => techLoad(item), 0); const p = progOf(item.entry.path), m = effm(item);
@@ -1096,6 +1100,7 @@ function renderDetail0(item, keep){
       ${!m && !getKey() ? '<p class="cs" style="margin-top:18px">Para ver sinopsis y reparto, conecta TheMovieDB en <a href="#" onclick="openSettings();return false">⚙ Ajustes</a>.</p>' : ""}
       ${!m && getKey() && item.meta === null ? '<p class="cs" style="margin-top:18px">No encontré datos de esta película en TheMovieDB.</p>' : ""}
       </div></div></div>${m ? castHTML(m) : ""}`;
+    h += collBlockHTML(item);
   } else if (item.kind === "series") {
     const seasons = [...new Set(item.eps.map(e => e.season))];
     if (item._season == null || !seasons.includes(item._season)) item._season = seasons[0];
@@ -1166,6 +1171,8 @@ main.addEventListener("click", e => {
   if (ob) { if (ob.dataset.other !== undefined) { tileOther(+ob.dataset.other); return; } RAND = null; render(); return; }
   const xb = e.target.closest("button[data-ext]");
   if (xb && EXT.has(xb.dataset.ext)) { stack.push(EXT.get(xb.dataset.ext)); render(); return; }
+  const cb = e.target.closest("[data-coll]");
+  if (cb) { stack.push({ kind: "coll", id: "c:" + cb.dataset.coll, cid: +cb.dataset.coll }); render(); return; }
   const pa = e.target.closest("a[data-person]");
   if (pa) {
     if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
@@ -1621,6 +1628,100 @@ function renderExt(x, keep){
   if (pr.meta) ensureImages(pr).then(imgs => addImgs(x, imgs));
   if (pr.meta === undefined && !pr._mp) ensureMeta(pr).then(() => { pr._err = !pr.meta && pr.meta !== null; if (stack[stack.length - 1] === x) renderExt(x, true); });
 }
+/* ---------- Colecciones (sagas): TMDB dice a qué colección pertenece cada película ---------- */
+var COLL = null, COLLP = { busy: false, done: 0, total: 0 }, COLLRAN = false, COLLG = null, CPARTS = {};
+const collId = x => x.tmdb || (x.meta && x.meta.id) || 0;
+async function collLoad(){ if (COLL) return COLL; try { COLL = (await idbGet("coll:v1")) || {}; } catch(e) { COLL = {}; } return COLL; }
+const collSave = () => { try { idbSet("coll:v1", COLL); } catch(e) {} COLLG = null; };
+function collGroups(){
+  if (COLLG && COLLG.lib === LIB && COLLG.n === Object.keys(COLL || {}).length) return COLLG.map;
+  const map = new Map();
+  if (LIB && COLL) for (const x of LIB.movies) { const c = COLL[collId(x)]; if (!c) continue; const g = map.get(c.id) || { id: c.id, n: c.n, p: c.p, items: [] }; if (!g.items.includes(x)) g.items.push(x); map.set(c.id, g); }
+  for (const [k, g] of [...map]) if (g.items.length < 2) map.delete(k);
+  COLLG = { lib: LIB, n: Object.keys(COLL || {}).length, map };
+  return map;
+}
+async function collFetch(id){
+  const d = await limit(() => tmdb("/movie/" + id));
+  const c = d && d.belongs_to_collection;
+  COLL[id] = c ? { id: c.id, n: c.name, p: c.poster_path || "" } : 0;
+}
+async function collKick(){
+  if (COLLRAN || !LIB || !getKey() || keyBad) return; COLLRAN = true;
+  await collLoad();
+  const todo = LIB.movies.filter(x => { const id = collId(x); return !id || !(id in COLL); });
+  COLLP = { busy: true, done: 0, total: todo.length };
+  let fails = 0;
+  const step = async x => {
+    try { let id = collId(x); if (!id) { await ensureMeta(x); id = collId(x); } if (id && !(id in COLL)) await collFetch(id); } catch(e) { fails++; }
+    COLLP.done++;
+  };
+  try {
+    for (let i = 0; i < todo.length && fails < 15; i += 20) {
+      await Promise.all(todo.slice(i, i + 20).map(step)); collSave();
+      const t = $("#collprog"); if (t) t.textContent = COLLP.done + " de " + COLLP.total;
+    }
+  } catch(e) {}
+  COLLP.busy = false; collSave(); if (fails >= 15) COLLRAN = false;
+  if (view === "colls" && !stack.length && !query) renderColls(true);
+}
+async function collParts(cid){
+  if (CPARTS[cid]) return CPARTS[cid];
+  const ck = "collp:" + cid + ":" + getLang();
+  let d = await idbGet(ck);
+  if (!d) {
+    const r = await limit(() => tmdb("/collection/" + cid)); if (!r) return null;
+    d = { n: r.name, p: r.poster_path || "", parts: (r.parts || []).map(x => ({ t: "movie", id: x.id, ti: x.title, y: (x.release_date || "").slice(0, 4), po: x.poster_path || "", rd: x.release_date || "" })) };
+    await idbSet(ck, d);
+  }
+  d.parts.sort((a, b) => (a.rd || "9999").localeCompare(b.rd || "9999") || a.ti.localeCompare(b.ti));
+  CPARTS[cid] = d; return d;
+}
+function collGridHTML(g, d){
+  const own = new Map(g.items.map(x => [collId(x), x]));
+  return `<div class="grid">${d.parts.map(w => own.has(w.id) ? card(own.get(w.id)) : extCard(w)).join("")}</div>`;
+}
+function collBlockHTML(item){
+  if (!getKey()) return "";
+  const id = collId(item);
+  if (!COLL) { collLoad().then(() => { if (stack[stack.length - 1] === item) renderDetail(item, true); }); return ""; }
+  if (id && !(id in COLL)) { collFetch(id).then(() => { collSave(); if (stack[stack.length - 1] === item) renderDetail(item, true); }).catch(() => {}); return ""; }
+  const c = COLL[id]; if (!c) return "";
+  const g = collGroups().get(c.id); if (!g) return "";
+  const d = CPARTS[c.id];
+  if (!d) { collParts(c.id).then(r => { if (r && stack[stack.length - 1] === item) renderDetail(item, true); }).catch(() => {}); return `<h2 class="fsec">Colección: ${esc(c.n)}</h2><p class="cs">Cargando la colección…</p>`; }
+  const mine = d.parts.filter(w => g.items.some(x => collId(x) === w.id)).length;
+  return `<h2 class="fsec">Colección: <a href="#" style="color:inherit" data-coll="${c.id}" onclick="return false">${esc(c.n)}</a> <span class="cs">(<span style="color:var(--accent)">${mine} en tu biblioteca</span> de ${d.parts.length})</span></h2>${collGridHTML(g, d)}`;
+}
+function renderColls(keep){
+  if (!LIB) return renderWelcome();
+  if (!getKey()) { main.innerHTML = '<h2>Colecciones</h2><p class="cs" style="margin-top:16px">Para ver las colecciones (sagas) hace falta conectar TheMovieDB en <a href="#" onclick="openSettings();return false">⚙ Ajustes</a>.</p>'; return; }
+  if (!COLL) { collLoad().then(() => { if (view === "colls" && !stack.length) renderColls(keep); }); main.innerHTML = '<h2>Colecciones</h2><p class="cs">Un momento…</p>'; return; }
+  if (!COLLRAN) collKick();
+  const gs = [...collGroups().values()].sort((a, b) => a.n.localeCompare(b.n, "es", { sensitivity: "base" }));
+  let h = `<h2>Colecciones <span class="cs">(${gs.length})</span></h2>`;
+  if (COLLP.busy) h += `<p class="cs">Buscando colecciones en tu biblioteca… <b id="collprog">${COLLP.done} de ${COLLP.total}</b>. La primera vez tarda unos minutos; puedes seguir usando la app.</p>`;
+  if (!gs.length) h += `<p class="cs" style="margin-top:14px">${COLLP.busy ? "Aún no he encontrado ninguna." : "No hay ninguna colección con 2 o más películas tuyas."}</p>`;
+  else h += `<div class="grid" style="margin-top:14px">${gs.map(g => { const img = g.p ? `<img alt="" loading="lazy" src="${IMG}w342${g.p}">` : placeholder(g.n, ""); return `<button class="card" data-coll="${g.id}"><div class="poster">${img}</div><div class="ct">${esc(g.n)}</div><div class="cs">${g.items.length} películas tuyas</div></button>`; }).join("")}</div>`;
+  main.innerHTML = h;
+  if (!keep) scrollTo(0, 0);
+}
+function renderColl(it, keep){
+  const g = collGroups().get(it.cid);
+  const d = CPARTS[it.cid];
+  let h = `<button class="back" id="back">← Volver</button>`;
+  if (!g) h += `<p class="cs" style="margin-top:20px">Esta colección ya no tiene 2 o más películas tuyas.</p>`;
+  else {
+    const mine = d ? d.parts.filter(w => g.items.some(x => collId(x) === w.id)).length : g.items.length;
+    h += `<h1 style="margin:18px 0 4px">${esc(g.n)}</h1><p class="cs">${d ? `Tienes <b style="color:var(--accent)">${mine}</b> de ${d.parts.length} películas. En color: las que tienes. En blanco y negro: las que no tienes (al pulsarlas ves su ficha).` : "Cargando la colección…"}</p>`;
+    if (d) h += collGridHTML(g, d);
+    else if (!it.loading) { it.loading = true; collParts(it.cid).then(() => { it.loading = false; if (stack[stack.length - 1] === it) renderColl(it, true); }).catch(() => { it.loading = false; }); }
+  }
+  main.innerHTML = h;
+  $("#back").onclick = () => { stack.pop(); render(); };
+  hydrateImages(main);
+  if (!keep) scrollTo(0, 0);
+}
 const slHTML = paths => `<div class="sl" data-imgs="${esc((paths || []).join(","))}"></div>`;
 const srcOf = p => /^(data:|https?:)/i.test(p) ? p : IMG + "original" + p;
 function heroCast(root){
@@ -1953,7 +2054,7 @@ $("#settings").addEventListener("click", e => { if (e.target.id === "settings") 
 function toast(m){ const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 3500); }
 
 /* ---------- Versión y actualización ---------- */
-const APP_VERSION = "2026-12-09 a47";
+const APP_VERSION = "2026-12-12 a48";
 async function checkUpdate(msgEl){
   const say = t => { if (msgEl) msgEl.textContent = t; };
   try {
