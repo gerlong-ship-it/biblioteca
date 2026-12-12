@@ -150,6 +150,10 @@ h2{font-size:20px;margin:26px 0 12px}
 .card.nope .poster{filter:grayscale(1) brightness(.6)}
 .card.nope:hover .poster{filter:grayscale(1) brightness(.6);outline-color:#777}
 .card.nope .ct{color:var(--muted)}
+.seenrib{position:absolute;top:0;left:0;width:92px;height:92px;overflow:hidden;z-index:2;pointer-events:none}
+.seenrib span{position:absolute;top:17px;left:-31px;width:124px;text-align:center;transform:rotate(-45deg);background:#2e9e4f;color:#fff;font-size:11px;font-weight:700;letter-spacing:.08em;padding:3px 0;box-shadow:0 1px 4px rgba(0,0,0,.5)}
+.card.vista .poster>*:not(.newtag):not(.seenrib):not(.fv):not(.bar):not(.badge){filter:brightness(.65)}
+.card.vista .newtag{left:auto;right:8px}
 .newtag{position:absolute;top:8px;left:8px;background:#e8b84a;color:#111;font-size:10px;font-weight:700;border-radius:4px;padding:2px 6px;letter-spacing:.05em;z-index:2}
 #refBtn.spin{opacity:.6;pointer-events:none}
 .hero2{position:relative;border-radius:14px;overflow:hidden;min-height:min(860px,80vh);padding:28px;margin-top:6px;background:#15171b}
@@ -795,8 +799,9 @@ function card(item, opts = {}){
   if (item.kind === "album") sub = item.artist || item.year;
   const nw = item.kind === "movie" ? item.newAt : item.kind === "series" ? Math.max(0, ...item.eps.map(e => e.newAt || 0)) : 0;
   const isNew = nw > 0 && Date.now() - nw < 7 * 864e5;
-  return `<button class="card${item.kind === "album" ? " sq" : ""}" data-id="${esc(item.id)}">
-    <div class="poster">${isNew ? '<span class="newtag">NUEVO</span>' : ""}${posterHTML(item, item.kind === "album" ? item.artist : "")}${pct ? `<div class="bar"><i style="width:${pct}%"></i></div>` : ""}${badge ? `<span class="badge">${badge}</span>` : ""}</div>
+  const seenOn = isSeen(item);
+  return `<button class="card${item.kind === "album" ? " sq" : ""}${seenOn ? " vista" : ""}" data-id="${esc(item.id)}">
+    <div class="poster">${seenOn ? '<span class="seenrib"><span>VISTA</span></span>' : ""}${isNew ? '<span class="newtag">NUEVO</span>' : ""}${posterHTML(item, item.kind === "album" ? item.artist : "")}${pct ? `<div class="bar"><i style="width:${pct}%"></i></div>` : ""}${badge ? `<span class="badge">${badge}</span>` : ""}</div>
     <div class="ct">${esc(itTitle(item))}</div><div class="cs">${esc(sub)}</div></button>`;
 }
 function findById(id){
@@ -1067,6 +1072,25 @@ main.addEventListener("change", e => { const s = e.target.closest("select[data-b
 const railAt = e => { const el = document.elementFromPoint(e.clientX, e.clientY), b = el && el.closest && el.closest(".rail span[data-l]"); if (b) brJump(b.dataset.l); };
 main.addEventListener("pointerdown", e => { if (e.target.closest(".rail")) { e.preventDefault(); railAt(e); } });
 main.addEventListener("pointermove", e => { if (e.target.closest(".rail") && (e.buttons || e.pointerType === "touch")) railAt(e); });
+/* VISTA: solo la marca el usuario a mano (guardada en este navegador; por tmdb o nombre de archivo, no por ruta) */
+const SEENK = "mibiblio.seen";
+let SEENC = { raw: null, set: null };
+const seenSet = () => { const raw = lsGet(SEENK); if (SEENC.raw === raw && SEENC.set) return SEENC.set; let st; try { st = new Set(JSON.parse(raw || "[]")); } catch(e) { st = new Set(); } SEENC = { raw, set: st }; return st; };
+const seenKey = it => it.tmdb ? "t" + it.tmdb : "n" + brHash(norm((it.entry ? it.entry.path : it.title || "").split("/").pop()));
+const isSeen = it => !!it && it.kind === "movie" && !it.pers && !!it.entry && seenSet().has(seenKey(it));
+function seenButton(item){
+  if (item.kind !== "movie" || item.pers || !item.entry) return;
+  const info = main.querySelector(".hero2 .info"); if (!info || info.querySelector(".seenbtn")) return;
+  const b = document.createElement("button"); b.className = "btn ghost seenbtn"; b.dataset.seenid = item.id; b.style.marginTop = "10px";
+  b.textContent = isSeen(item) ? "✓ Vista (quitar)" : "👁 Marcar como vista";
+  const fb = info.querySelector(".favbtn"); if (fb) { fb.after(b); fb.after(document.createTextNode(" ")); } else info.appendChild(b);
+}
+main.addEventListener("click", e => {
+  const b = e.target.closest("[data-seenid]"); if (!b) return; e.preventDefault(); e.stopImmediatePropagation();
+  const it = findById(b.dataset.seenid); if (!it) return;
+  const ss = new Set(seenSet()), k = seenKey(it); if (ss.has(k)) ss.delete(k); else ss.add(k); lsSet(SEENK, JSON.stringify([...ss]));
+  b.textContent = ss.has(k) ? "✓ Vista (quitar)" : "👁 Marcar como vista";
+}, true);
 function favButton(item){
   if (item.kind !== "movie" && item.kind !== "series") return;
   const info = main.querySelector(".hero2 .info"); if (!info || info.querySelector(".favbtn")) return;
@@ -1074,7 +1098,7 @@ function favButton(item){
   b.className = "btn ghost favbtn" + (on ? " on" : ""); b.dataset.fav = k; b.textContent = on ? "♥ En favoritos" : "♡ Favorito"; const sz = item.kind === "series" && info.querySelector(".seasons"); if (sz) { info.insertBefore(b, sz); info.insertBefore(document.createTextNode(" "), b); } else { b.style.marginTop = "10px"; info.appendChild(b); }
 }
 function renderDetail(item, keep){
-  try { const r = item.pers ? renderPersDetail(item, keep) : renderDetail0(item, keep); favButton(item); return r; }
+  try { const r = item.pers ? renderPersDetail(item, keep) : renderDetail0(item, keep); favButton(item); seenButton(item); return r; }
   catch(e) {
     console.error(e);
     main.innerHTML = `<button class="back" id="back">← Volver</button><div class="empty" style="margin-top:30px"><p>No he podido dibujar esta ficha.</p><p class="cs">${esc(e.message || String(e))}</p></div>`;
@@ -2054,7 +2078,7 @@ $("#settings").addEventListener("click", e => { if (e.target.id === "settings") 
 function toast(m){ const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 3500); }
 
 /* ---------- Versión y actualización ---------- */
-const APP_VERSION = "2026-12-12 a48";
+const APP_VERSION = "2026-12-12 a49";
 async function checkUpdate(msgEl){
   const say = t => { if (msgEl) msgEl.textContent = t; };
   try {
