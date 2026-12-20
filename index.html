@@ -2078,7 +2078,7 @@ $("#settings").addEventListener("click", e => { if (e.target.id === "settings") 
 function toast(m){ const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 3500); }
 
 /* ---------- Versión y actualización ---------- */
-const APP_VERSION = "2026-12-12 a49";
+const APP_VERSION = "2026-12-20 a50";
 async function checkUpdate(msgEl){
   const say = t => { if (msgEl) msgEl.textContent = t; };
   try {
@@ -2719,9 +2719,12 @@ idbGet("ovr:all").then(v => { if (v && typeof v === "object") { OVR = v; try { i
 const TECHLANG = { spa: "Spanish", es: "Spanish", eng: "English", en: "English", fre: "French", fra: "French", fr: "French", ger: "German", deu: "German", ita: "Italian", por: "Portuguese", jpn: "Japanese", chi: "Chinese", zho: "Chinese", rus: "Russian", cat: "Catalan", kor: "Korean" };
 const tlang = c => TECHLANG[(c || "").toLowerCase()] || (c && c !== "und" ? c : "");
 async function trng(url, a, b){
-  const r = await fetch(url, { headers: { Range: `bytes=${a}-${b}` }, referrerPolicy: "no-referrer" });
-  if (r.status !== 206) { try { r.body && r.body.cancel(); } catch(e) {} throw new Error(r.status === 200 ? "norange" : "http" + r.status); }
-  return new DataView(await r.arrayBuffer());
+  const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 25000);
+  try {
+    const r = await fetch(url, { headers: { Range: `bytes=${a}-${b}` }, referrerPolicy: "no-referrer", signal: ctl.signal });
+    if (r.status !== 206) { try { r.body && r.body.cancel(); } catch(e) {} throw new Error(r.status === 200 ? "norange" : "http" + r.status); }
+    return new DataView(await r.arrayBuffer());
+  } finally { clearTimeout(tm); }
 }
 const fcc = (dv, o) => String.fromCharCode(dv.getUint8(o), dv.getUint8(o + 1), dv.getUint8(o + 2), dv.getUint8(o + 3));
 function mp4Boxes(dv, a, b){ const out = []; while (a + 8 <= b) { let sz = dv.getUint32(a), hd = 8; const t = fcc(dv, a + 4); if (sz === 1) { sz = Number(dv.getBigUint64(a + 8)); hd = 16; } else if (sz === 0) sz = b - a; if (sz < hd || a + sz > b) break; out.push({ t, a: a + hd, e: a + sz }); a += sz; } return out; }
@@ -2830,10 +2833,13 @@ const techPerm = m => /^(notstrm|badstrm|emptystrm|fmt|nomoov|big|local)$/.test(
 const techErr = m => /^http\d+$/.test(m || "") ? "El enlace no responde (error " + m.slice(4) + "): puede estar caído o caducado." : m === "notstrm" ? "No es un archivo .strm (es un vídeo normal): no puedo leerlo desde aquí." : m === "badstrm" ? "El .strm no tiene un enlace web (empieza por http)." : m === "emptystrm" ? "El .strm está vacío." : m === "strmread" ? "No pude abrir el .strm (Dropbox no respondió)." : m === "big" ? "El archivo tiene los datos de pistas demasiado lejos." : m === "net" ? "El servidor no contestó o bloquea la lectura (red, límite de peticiones o permisos)." : m === "norange" ? "Ese servidor no deja leer solo el principio del archivo." : m === "fmt" ? "Formato de archivo que no sé leer (solo MP4 y MKV)." : m === "nomoov" ? "No encontré los datos de pistas al principio del archivo." : m === "local" ? "Solo leo archivos con enlace web (.strm)." : "No pude leer el archivo desde el navegador (probablemente el servidor lo bloquea).";
 async function techInto(box, entry, force, label){
   if (!box || !entry) return; const tid = box.dataset.tid = entry.path;
+  TECHENT.set(entry.path, entry);
   const draw = html => { if (box.isConnected && box.dataset.tid === tid) box.innerHTML = (label ? `<span class="cs">${esc(label)}</span>` : "") + html + ` <button type="button" class="tbtn" data-tech="${esc(tid)}">↻ Releer info</button>`; };
   const cached = !force && await idbGet("tech:" + entry.path);
   if (!cached || cached.v === undefined || (cached.st !== undefined && cached.st !== tStamp(entry))) draw('<span class="cs">Leyendo info del archivo…</span>');
-  try { draw(techHTML(await techGet(entry, force, true))); } catch(e) { draw(`<span class="cs">${techErr(e && e.message)}</span>`); }
+  else draw(techHTML(cached) + '<span class="cs">comprobando el enlace…</span>');
+  let to; const limitP = new Promise((_, rej) => { to = setTimeout(() => rej(new Error("net")), 40000); });
+  try { draw(techHTML(await Promise.race([techGet(entry, force, true), limitP]))); } catch(e) { draw(`<span class="cs">${techErr(e && e.message)}</span>`); } finally { clearTimeout(to); }
 }
 function techLoad(item, force){ if (item.kind === "movie" && item.entry) return techInto($("#techBox"), item.entry, force); }
 document.addEventListener("click", e => { const b = e.target.closest("[data-tech]"); if (!b) return; const box = b.closest(".tech"); const ent = TECHENT.get(b.dataset.tech); if (box && ent) techInto(box, ent, true, box.dataset.lab); });
