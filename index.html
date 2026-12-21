@@ -1126,17 +1126,19 @@ function renderDetail0(item, keep){
       </div></div></div>${m ? castHTML(m) : ""}`;
     h += collBlockHTML(item);
   } else if (item.kind === "series") {
-    const seasons = [...new Set(item.eps.map(e => e.season))];
+    const atvBad = item._atv ? item.eps.filter(e => e.entry && tBad(e.entry)) : [], atvOnly = !!(item._atv && !item._full && atvBad.length);
+    const EPS = atvOnly ? atvBad : item.eps;
+    const seasons = [...new Set(EPS.map(e => e.season))];
     if (item._season == null || !seasons.includes(item._season)) item._season = seasons[0];
-    const next = continueList().find(x => x.item === item);
-    setTimeout(() => { const eps = item.eps.filter(e => e.season === item._season), nx = next && eps.includes(next.ep) ? next.ep : eps[0]; if (nx) epTech(nx); }, 0); castRefresh(item); const m = effm(item), sd = item._seasons && item._seasons[item._season];
+    const next0 = continueList().find(x => x.item === item), next = next0 && (!atvOnly || EPS.includes(next0.ep)) ? next0 : null;
+    setTimeout(() => { const eps = EPS.filter(e => e.season === item._season), nx = next && eps.includes(next.ep) ? next.ep : eps[0]; if (nx) epTech(nx); }, 0); castRefresh(item); const m = effm(item), sd = item._seasons && item._seasons[item._season];
     const bg = m && m.backdrop ? ` style="background-image:linear-gradient(rgba(16,17,20,.82),#101114),url(${IMG}w780${m.backdrop})"` : "";
     h += `<div class="hero2">${slHTML(m && m.backdrop ? [m.backdrop] : [])}<div class="detail"><div class="poster">${posterHTML(item, "")}</div><div class="info">
-      <h1>${esc(m && m.title || item.title)}</h1>${m ? metaBlock(m, item) : ""}<div class="meta">${esc(item.year ? item.year + " · " : "")}${seasons.length} temporada${seasons.length > 1 ? "s" : ""} · ${item.eps.length} episodios</div>
-      ${(next || item.eps[0]) ? `<button class="btn" data-play="${esc((next ? next.ep : item.eps[0]).id)}">▶ ${next ? `Seguir: T${next.ep.season} E${next.ep.ep}` : "Empezar"}</button>` : ""} <button class="btn ghost" data-ovr="${esc(item.id)}">✏ Editar</button>
+      <h1>${esc(m && m.title || item.title)}</h1>${m ? metaBlock(m, item) : ""}<div class="meta">${esc(item.year ? item.year + " · " : "")}${seasons.length} temporada${seasons.length > 1 ? "s" : ""} · ${EPS.length} episodios</div>${atvOnly ? `<div class="cs" style="margin:4px 0 8px;color:#ff9b8f">⚠ Solo los ${EPS.length} episodios que tu Apple TV antiguo no lee (de ${item.eps.length}). <button type="button" class="tbtn" data-atvfull="${esc(item.id)}">Ver la serie completa</button></div>` : item._atv && item._full && atvBad.length ? `<div class="cs" style="margin:4px 0 8px"><button type="button" class="tbtn" data-atvfull="${esc(item.id)}">Ver solo los ${atvBad.length} episodios en rojo</button></div>` : ""}
+      ${(next || EPS[0]) ? `<button class="btn" data-play="${esc((next ? next.ep : EPS[0]).id)}">▶ ${next ? `Seguir: T${next.ep.season} E${next.ep.ep}` : "Empezar"}</button>` : ""} <button class="btn ghost" data-ovr="${esc(item.id)}">✏ Editar</button>
       <div class="seasons">${seasons.map(s => `<button data-season="${s}" class="${s === item._season ? "on" : ""}">${s === 0 ? "Especiales" : "Temporada " + s}</button>`).join("")}</div>
       ${(() => {
-        const eps = item.eps.filter(e => e.season === item._season);
+        const eps = EPS.filter(e => e.season === item._season);
         EPINFO = {};
         const info = e => { const te = sd && sd.eps.find(x => x.n === e.ep), generic = /^Episodio \d+$/.test(e.title);
           return { id: e.id, tag: `${e.season === 0 ? "Especial" : "T" + e.season} · E${e.ep || "?"}`, name: (te && te.name && generic) ? te.name : (generic ? "" : e.title), ov: (te && te.overview) || "" }; };
@@ -1209,8 +1211,9 @@ main.addEventListener("click", e => {
   if (b.dataset.season != null && stack.length) { stack[stack.length - 1]._season = +b.dataset.season; render(); return; }
   if (b.dataset.track != null && stack.length) { const al = stack[stack.length - 1]; playQueue(al.tracks, +b.dataset.track); return; }
   if (b.dataset.shuffle && stack.length) { const t = [...stack[stack.length - 1].tracks].sort(() => Math.random() - .5); playQueue(t, 0); return; }
-  if (b.dataset.id) { const it = findById(b.dataset.id); if (it) { stack.push(it); render(); } }
+  if (b.dataset.id) { const it = findById(b.dataset.id); if (it) { if (it.kind === "series") { const inAtv = !stack.length && !query && view !== "home" && !!main.querySelector(".brwrap") && !!(BRD && BR[BRD.ctx] && BR[BRD.ctx].tab === "atv"); if (inAtv !== !!it._atv) it._season = null; it._atv = inAtv; it._full = false; } stack.push(it); render(); } }
 });
+main.addEventListener("click", e => { const b = e.target.closest("[data-atvfull]"); if (!b) return; const it = findById(b.dataset.atvfull); if (!it) return; e.preventDefault(); it._full = !it._full; it._season = null; render(); });
 document.querySelectorAll("#nav button").forEach(b => b.onclick = () => setView(b.dataset.v));
 let searchT;
 $("#search").addEventListener("input", e => {
@@ -2078,7 +2081,7 @@ $("#settings").addEventListener("click", e => { if (e.target.id === "settings") 
 function toast(m){ const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 3500); }
 
 /* ---------- Versión y actualización ---------- */
-const APP_VERSION = "2026-12-20 a51";
+const APP_VERSION = "2026-12-21 a52";
 async function checkUpdate(msgEl){
   const say = t => { if (msgEl) msgEl.textContent = t; };
   try {
