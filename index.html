@@ -153,7 +153,11 @@ h2{font-size:20px;margin:26px 0 12px}
 .seenrib{position:absolute;top:0;left:0;width:92px;height:92px;overflow:hidden;z-index:2;pointer-events:none}
 .seenrib span{position:absolute;top:17px;left:-31px;width:124px;text-align:center;transform:rotate(-45deg);background:#2e9e4f;color:#fff;font-size:11px;font-weight:700;letter-spacing:.08em;padding:3px 0;box-shadow:0 1px 4px rgba(0,0,0,.5)}
 .card.vista .poster>*:not(.newtag):not(.seenrib):not(.fv):not(.bar):not(.badge){filter:brightness(.65)}
-.card.vista .newtag{left:auto;right:8px}
+.card.vista .newtag,.card.incomp .newtag{left:auto;right:8px}
+.seenrib.miss span{background:#d9822b}
+.seasons button .sc{font-size:11px;opacity:.9;margin-left:4px}
+.seasons button.full .sc{color:#8fe08a}.seasons button.part .sc{color:#ffb060}.seasons button.zero{opacity:.55}.seasons button.on .sc{color:inherit}
+.eplist .ep.miss{background:transparent;border:1px dashed #555;color:var(--muted);padding:5px 13px;border-radius:16px;opacity:.7;cursor:default}
 .newtag{position:absolute;top:8px;left:8px;background:#e8b84a;color:#111;font-size:10px;font-weight:700;border-radius:4px;padding:2px 6px;letter-spacing:.05em;z-index:2}
 #refBtn.spin{opacity:.6;pointer-events:none}
 .hero2{position:relative;border-radius:14px;overflow:hidden;min-height:min(860px,80vh);padding:28px;margin-top:6px;background:#15171b}
@@ -799,9 +803,9 @@ function card(item, opts = {}){
   if (item.kind === "album") sub = item.artist || item.year;
   const nw = item.kind === "movie" ? item.newAt : item.kind === "series" ? Math.max(0, ...item.eps.map(e => e.newAt || 0)) : 0;
   const isNew = nw > 0 && Date.now() - nw < 7 * 864e5;
-  const seenOn = isSeen(item);
-  return `<button class="card${item.kind === "album" ? " sq" : ""}${seenOn ? " vista" : ""}" data-id="${esc(item.id)}">
-    <div class="poster">${seenOn ? '<span class="seenrib"><span>VISTA</span></span>' : ""}${isNew ? '<span class="newtag">NUEVO</span>' : ""}${posterHTML(item, item.kind === "album" ? item.artist : "")}${pct ? `<div class="bar"><i style="width:${pct}%"></i></div>` : ""}${badge ? `<span class="badge">${badge}</span>` : ""}</div>
+  const seenOn = isSeen(item), missC = item.kind === "series" ? seriesMissing(item) : 0;
+  return `<button class="card${item.kind === "album" ? " sq" : ""}${seenOn ? " vista" : ""}${missC > 0 ? " incomp" : ""}" data-id="${esc(item.id)}">
+    <div class="poster">${seenOn ? '<span class="seenrib"><span>VISTA</span></span>' : ""}${missC > 0 ? `<span class="seenrib miss"><span>FALTAN ${missC}</span></span>` : ""}${isNew ? '<span class="newtag">NUEVO</span>' : ""}${posterHTML(item, item.kind === "album" ? item.artist : "")}${pct ? `<div class="bar"><i style="width:${pct}%"></i></div>` : ""}${badge ? `<span class="badge">${badge}</span>` : ""}</div>
     <div class="ct">${esc(itTitle(item))}</div><div class="cs">${esc(sub)}</div></button>`;
 }
 function findById(id){
@@ -840,7 +844,7 @@ function render(){
   if (top) return renderDetail(top);
   if (query) return renderSearch();
   if (view === "colls") return renderColls();
-  if (getKey()) setTimeout(collKick, 4000);
+  if (getKey()) { setTimeout(collKick, 4000); setTimeout(tvKick, 6000); }
   let h = "";
   const M = LIB.movies.filter(match), S = LIB.series.filter(match);
   if (view === "home") {
@@ -1128,15 +1132,18 @@ function renderDetail0(item, keep){
   } else if (item.kind === "series") {
     const atvBad = item._atv ? item.eps.filter(e => e.entry && tBad(e.entry)) : [], atvOnly = !!(item._atv && !item._full && atvBad.length);
     const EPS = atvOnly ? atvBad : item.eps;
-    const seasons = [...new Set(EPS.map(e => e.season))];
-    if (item._season == null || !seasons.includes(item._season)) item._season = seasons[0];
+    const showMiss = !item._atv, tvl = showMiss ? tvListOf(item) : null;
+    const ownedSeasons = [...new Set(EPS.map(e => e.season))];
+    const seasons = tvl ? [...new Set([...ownedSeasons, ...tvl.filter(x => x[0] > 0).map(x => x[0])])].sort((a, b) => a - b) : ownedSeasons;
+    if (item._season == null || !seasons.includes(item._season)) item._season = ownedSeasons.length ? ownedSeasons[0] : seasons[0];
+    const missN = tvl ? seriesMissing(item) : 0;
     const next0 = continueList().find(x => x.item === item), next = next0 && (!atvOnly || EPS.includes(next0.ep)) ? next0 : null;
     setTimeout(() => { const eps = EPS.filter(e => e.season === item._season), nx = next && eps.includes(next.ep) ? next.ep : eps[0]; if (nx) epTech(nx); }, 0); castRefresh(item); const m = effm(item), sd = item._seasons && item._seasons[item._season];
     const bg = m && m.backdrop ? ` style="background-image:linear-gradient(rgba(16,17,20,.82),#101114),url(${IMG}w780${m.backdrop})"` : "";
     h += `<div class="hero2">${slHTML(m && m.backdrop ? [m.backdrop] : [])}<div class="detail"><div class="poster">${posterHTML(item, "")}</div><div class="info">
-      <h1>${esc(m && m.title || item.title)}</h1>${m ? metaBlock(m, item) : ""}<div class="meta">${esc(item.year ? item.year + " · " : "")}${seasons.length} temporada${seasons.length > 1 ? "s" : ""} · ${EPS.length} episodios</div>${atvOnly ? `<div class="cs" style="margin:4px 0 8px;color:#ff9b8f">⚠ Solo los ${EPS.length} episodios que tu Apple TV antiguo no lee (de ${item.eps.length}). <button type="button" class="tbtn" data-atvfull="${esc(item.id)}">Ver la serie completa</button></div>` : item._atv && item._full && atvBad.length ? `<div class="cs" style="margin:4px 0 8px"><button type="button" class="tbtn" data-atvfull="${esc(item.id)}">Ver solo los ${atvBad.length} episodios en rojo</button></div>` : ""}
+      <h1>${esc(m && m.title || item.title)}</h1>${m ? metaBlock(m, item) : ""}<div class="meta">${esc(item.year ? item.year + " · " : "")}${ownedSeasons.length} temporada${ownedSeasons.length > 1 ? "s" : ""} · ${EPS.length} episodios${missN > 0 ? ` <span style="color:#e8943a">· faltan ${missN}</span>` : ""}</div>${atvOnly ? `<div class="cs" style="margin:4px 0 8px;color:#ff9b8f">⚠ Solo los ${EPS.length} episodios que tu Apple TV antiguo no lee (de ${item.eps.length}). <button type="button" class="tbtn" data-atvfull="${esc(item.id)}">Ver la serie completa</button></div>` : item._atv && item._full && atvBad.length ? `<div class="cs" style="margin:4px 0 8px"><button type="button" class="tbtn" data-atvfull="${esc(item.id)}">Ver solo los ${atvBad.length} episodios en rojo</button></div>` : ""}
       ${(next || EPS[0]) ? `<button class="btn" data-play="${esc((next ? next.ep : EPS[0]).id)}">▶ ${next ? `Seguir: T${next.ep.season} E${next.ep.ep}` : "Empezar"}</button>` : ""} <button class="btn ghost" data-ovr="${esc(item.id)}">✏ Editar</button>
-      <div class="seasons">${seasons.map(s => `<button data-season="${s}" class="${s === item._season ? "on" : ""}">${s === 0 ? "Especiales" : "Temporada " + s}</button>`).join("")}</div>
+      <div class="seasons">${seasons.map(s => { const tot = tvl && s > 0 ? tvCount(tvl, s) : 0, own = tot ? new Set(EPS.filter(e => e.season === s).map(e => e.ep || e.id)).size : 0, cls = !tot ? "" : own === 0 ? " zero" : own >= tot ? " full" : " part"; return `<button data-season="${s}" class="${(s === item._season ? "on" : "") + cls}">${s === 0 ? "Especiales" : "Temporada " + s}${tot ? ` <span class="sc">${own}/${tot}</span>` : ""}</button>`; }).join("")}</div>
       ${(() => {
         const eps = EPS.filter(e => e.season === item._season);
         EPINFO = {};
@@ -1144,11 +1151,17 @@ function renderDetail0(item, keep){
           return { id: e.id, tag: `${e.season === 0 ? "Especial" : "T" + e.season} · E${e.ep || "?"}`, name: (te && te.name && generic) ? te.name : (generic ? "" : e.title), ov: (te && te.overview) || "" }; };
         eps.forEach(e => EPINFO[e.id] = info(e));
         const nextEp = next && eps.includes(next.ep) ? next.ep : eps[0];
-        const pills = eps.map(e => {
-          const pr = progOf(e.entry.path), pct = pr && !pr.done ? Math.round(pr.t / pr.d * 100) : 0, i = EPINFO[e.id];
+        const tot = tvl && item._season > 0 ? tvCount(tvl, item._season) : 0, sdn = sd && sd.eps ? sd.eps : [];
+        const maxN = tot ? Math.max(tot, ...sdn.map(x => x.n || 0)) : 0, have = new Set(eps.map(e => e.ep));
+        const rows = eps.map(e => ({ n: e.ep || 9999, e }));
+        if (tot) for (let n = 1; n <= maxN; n++) if (!have.has(n)) rows.push({ n, miss: true, name: ((sdn.find(x => x.n === n) || {}).name) || "" });
+        rows.sort((a, b) => a.n - b.n);
+        const pills = rows.map(r => {
+          if (r.miss) return `<span class="ep miss" title="${esc(r.name ? r.name + " · " : "")}No la tienes">Episodio ${r.n} · Falta</span>`;
+          const e = r.e, pr = progOf(e.entry.path), pct = pr && !pr.done ? Math.round(pr.t / pr.d * 100) : 0, i = EPINFO[e.id];
           return `<button class="ep${pr && pr.done ? " seen" : ""}" data-play="${esc(e.id)}" title="${esc(i.name)}"${pct ? ` style="--pct:${pct}%"` : ""}>${pr && pr.done ? "✓ " : ""}${e.ep ? "Episodio " + e.ep : esc(i.name || "Episodio")}</button>`;
         }).join("");
-        return `<div class="epsec"><h2>${item._season === 0 ? "Especiales" : "Temporada " + item._season} <span class="cs">(${eps.length} episodio${eps.length > 1 ? "s" : ""})</span></h2>
+        return `<div class="epsec"><h2>${item._season === 0 ? "Especiales" : "Temporada " + item._season} <span class="cs">(${tot ? eps.length + " de " + maxN : eps.length} episodio${(tot ? maxN : eps.length) > 1 ? "s" : ""})</span></h2>
           <div class="eplist">${pills}</div><div class="epinfo" id="epInfo">${nextEp ? epInfoHTML(EPINFO[nextEp.id]) : ""}</div><div class="tech" id="epTech" style="margin-top:10px"></div></div>`;
       })()}
       </div></div></div>
@@ -1165,10 +1178,10 @@ function renderDetail0(item, keep){
   mountSliders(main);
   if (!keep) scrollTo(0, 0);
   if ((item.kind === "movie" || item.kind === "series") && getKey()) {
-    const sig = () => (item._err ? "e" : "") + (item.meta === undefined ? "u" : item.meta === null ? "n" : "m") + (item._seasons && item._seasons[item._season] ? "s" : "");
+    const sig = () => (item._err ? "e" : "") + (item.meta === undefined ? "u" : item.meta === null ? "n" : "m") + (item._seasons && item._seasons[item._season] ? "s" : "") + (item.kind === "series" && tvListOf(item) ? "t" : "");
     const before = sig();
     ensureMeta(item).then(async m => {
-      if (item.kind === "series" && m) await ensureSeason(item, item._season);
+      if (item.kind === "series" && m) { try { await tvEnsure(item); } catch(e) {} await ensureSeason(item, item._season); }
       if (stack[stack.length - 1] === item && sig() !== before) renderDetail(item, true);
       if (m) ensureImages(item).then(imgs => addImgs(item, imgs));
     });
@@ -1749,6 +1762,30 @@ function renderColl(it, keep){
   hydrateImages(main);
   if (!keep) scrollTo(0, 0);
 }
+/* ---------- Series: cuántos episodios existen según TMDB (para marcar lo que falta) ---------- */
+var TVS = null, TVRAN = false;
+const tvIdOf = it => it.tmdb || (it.meta && it.meta.id) || 0;
+async function tvLoad(){ if (TVS) return TVS; try { TVS = (await idbGet("tvs:v1")) || {}; } catch(e) { TVS = {}; } return TVS; }
+const tvSave = () => { try { idbSet("tvs:v1", TVS); } catch(e) {} };
+const tvListOf = it => { const id = tvIdOf(it); return TVS && id && TVS[id] ? TVS[id] : null; };
+const tvCount = (l, n) => { const x = (l || []).find(y => y[0] === n); return x ? x[1] : 0; };
+async function tvFetch(id){ const d = await limit(() => tmdb("/tv/" + id)); TVS[id] = d ? (d.seasons || []).map(x => [x.season_number, x.episode_count || 0]) : []; }
+async function tvEnsure(item){ await tvLoad(); const id = tvIdOf(item); if (id && !(id in TVS)) { await tvFetch(id); tvSave(); } }
+function seriesMissing(item){
+  const l = tvListOf(item); if (!l || item.kind !== "series") return 0; let n = 0;
+  for (const [sn, c] of l) { if (sn < 1 || !c) continue; const own = new Set(item.eps.filter(e => e.season === sn).map(e => e.ep || e.id)).size; if (own < c) n += c - own; }
+  return n;
+}
+async function tvKick(){
+  if (TVRAN || !LIB || !getKey() || keyBad) return; TVRAN = true; await tvLoad();
+  const todo = LIB.series.filter(x => { const id = tvIdOf(x); return id && !(id in TVS); });
+  let fails = 0;
+  for (let i = 0; i < todo.length && fails < 10; i += 10) {
+    await Promise.all(todo.slice(i, i + 10).map(async x => { try { await tvFetch(tvIdOf(x)); } catch(e) { fails++; } })); tvSave();
+  }
+  if (fails >= 10) TVRAN = false;
+  if (todo.length && view === "series" && !stack.length && !query) render();
+}
 const slHTML = paths => `<div class="sl" data-imgs="${esc((paths || []).join(","))}"></div>`;
 const srcOf = p => /^(data:|https?:)/i.test(p) ? p : IMG + "original" + p;
 function heroCast(root){
@@ -2081,7 +2118,7 @@ $("#settings").addEventListener("click", e => { if (e.target.id === "settings") 
 function toast(m){ const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 3500); }
 
 /* ---------- Versión y actualización ---------- */
-const APP_VERSION = "2026-12-21 a52";
+const APP_VERSION = "2026-12-21 a53";
 async function checkUpdate(msgEl){
   const say = t => { if (msgEl) msgEl.textContent = t; };
   try {
