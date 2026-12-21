@@ -837,7 +837,30 @@ function continueList(){
   }
   return out.sort((a, b) => b.at - a.at).slice(0, 12);
 }
+/* Al pulsar «Volver» se regresa a la misma altura de la lista (se recuerda la altura al entrar en una ficha) */
+var RS = { ctx: null, d: 0, y: [], tok: 0 };
+["wheel", "touchstart", "keydown", "mousedown"].forEach(ev => window.addEventListener(ev, () => { RS.tok++; }, { passive: true, capture: true }));
 function render(){
+  const d = stack.length, ctx = view + "|" + query;
+  let back = false;
+  if (ctx !== RS.ctx) RS = { ctx, d: 0, y: [], tok: RS.tok + 1 };
+  else if (d > RS.d) RS.y[RS.d] = window.scrollY;
+  else if (d < RS.d) back = true;
+  const prevD = RS.d; RS.d = d;
+  render0();
+  if (back && RS.y[d] > 5) {
+    const y = RS.y[d], tok = ++RS.tok; let tries = 0;
+    const tick = () => {
+      if (RS.tok !== tok || stack.length !== d) return;
+      const max = document.documentElement.scrollHeight - window.innerHeight, filling = !!(BRD && BRD.grid && BRD.grid.isConnected && BRD.n < BRD.list.length);
+      if (max >= y - 2) { window.scrollTo(0, y); if (!filling) return; }
+      if (++tries > 70) { if (max > 0) window.scrollTo(0, Math.min(y, max)); return; }
+      setTimeout(tick, 80);
+    };
+    tick();
+  }
+}
+function render0(){
   if (view === "personal" && !query) { const t = stack[stack.length - 1]; return t ? renderDetail(t) : renderPersonal(); }
   if (!LIB) return renderWelcome();
   const top = stack[stack.length - 1];
@@ -2118,7 +2141,7 @@ $("#settings").addEventListener("click", e => { if (e.target.id === "settings") 
 function toast(m){ const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 3500); }
 
 /* ---------- Versión y actualización ---------- */
-const APP_VERSION = "2026-12-21 a53";
+const APP_VERSION = "2026-12-21 a54";
 async function checkUpdate(msgEl){
   const say = t => { if (msgEl) msgEl.textContent = t; };
   try {
