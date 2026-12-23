@@ -155,6 +155,12 @@ h2{font-size:20px;margin:26px 0 12px}
 .card.vista .poster>*:not(.newtag):not(.seenrib):not(.fv):not(.bar):not(.badge){filter:brightness(.65)}
 .card.vista .newtag,.card.incomp .newtag{left:auto;right:8px}
 .seenrib.miss span{background:#d9822b}
+.ctgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:16px;margin-top:14px}
+.ctcard{background:var(--panel2);border:0;color:var(--text);border-radius:12px;padding:14px 12px 12px;display:flex;flex-direction:column;align-items:center;gap:6px;font:inherit;cursor:pointer}
+.ctcard:hover{background:#343843;outline:2px solid var(--accent)}
+.ctcard .flag{width:120px;height:80px;object-fit:cover;border-radius:6px;box-shadow:0 2px 8px rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center}
+.flag.nf{background:#2b2e36;color:#aab;font-weight:700}
+h2 .flag{width:48px;height:32px;object-fit:cover;border-radius:4px}
 .seasons button .sc{font-size:11px;opacity:.9;margin-left:4px}
 .seasons button.full .sc{color:#8fe08a}.seasons button.part .sc{color:#ffb060}.seasons button.zero{opacity:.55}.seasons button.on .sc{color:inherit}
 .eplist .ep.miss{background:transparent;border:1px dashed #555;color:var(--muted);padding:5px 13px;border-radius:16px;opacity:.7;cursor:default}
@@ -959,6 +965,7 @@ function brHTML(ctx, items, cardFn, hyd){
   if (items.some(x => itAdded(x) > 0)) tabs.push(["rec", "Recientes"]);
   const gens = new Map(); for (const x of items) for (const g of itGenres(x)) gens.set(g, (gens.get(g) || 0) + 1);
   if (gens.size) tabs.push(["gen", ctx === "pers" ? "Etiquetas" : "Géneros"]);
+  if (ctx === "pers") tabs.push(["ctry", "🌍 Países"]);
   tabs.push(["fav", "Favoritos"]);
   tabs.push(["atv", "⚠ Apple TV"]);
   if (ctx !== "pers") tabs.push(["act", "Actores"], ["dir", "Directores"]);
@@ -977,6 +984,10 @@ function brHTML(ctx, items, cardFn, hyd){
   if (st.tab === "act" || st.tab === "dir") {
     BRD = { ctx, list: [], cardFn: x => "", n: 0, grid: null, letters: {}, tok: ++BRTOK };
     return `<div class="brwrap"><div class="subnav">${tabs.map(([k, l]) => `<button data-br="tab" data-t="${k}" class="${k === st.tab ? "on" : ""}">${l}</button>`).join("")}</div>${peopleHTML(ctx, items, st)}</div>`;
+  }
+  if (ctx === "pers" && st.tab === "ctry") {
+    BRD = { ctx, list: [], cardFn: x => "", n: 0, grid: null, letters: {}, tok: ++BRTOK };
+    return `<div class="brwrap"><div class="subnav">${tabs.map(([k, l]) => `<button data-br="tab" data-t="${k}" class="${k === st.tab ? "on" : ""}">${l}</button>`).join("")}</div><div style="margin-top:16px">${ctryHTML(st)}</div></div>`;
   }
   if (ctx === "pers" && st.tab === "all") {
     BRD = { ctx, list: [], cardFn: x => "", n: 0, grid: null, letters: {}, tok: ++BRTOK };
@@ -2141,7 +2152,7 @@ $("#settings").addEventListener("click", e => { if (e.target.id === "settings") 
 function toast(m){ const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 3500); }
 
 /* ---------- Versión y actualización ---------- */
-const APP_VERSION = "2026-12-23 a55";
+const APP_VERSION = "2026-12-23 a56";
 async function checkUpdate(msgEl){
   const say = t => { if (msgEl) msgEl.textContent = t; };
   try {
@@ -2574,7 +2585,7 @@ function pedSave(){
    gana a uno con datos; se fusiona campo a campo por fecha de edición; solo se escribe si hay algo distinto de lo que ya
    hay en el archivo; antes de sobrescribir se guarda la versión anterior en _personal-datos.prev.json. */
 const SYNCFILE = "_personal-datos.json", PREVFILE = "_personal-datos.prev.json";
-const FI = ["title", "year", "rating", "runtime", "tagline", "genres", "overview", "poster", "backdrop", "backdrops", "cast"], FA = ["name", "photo", "bio", "backdrops", "babe", "gender"], BGMAX = 10;
+const FI = ["title", "year", "rating", "runtime", "tagline", "genres", "overview", "poster", "backdrop", "backdrops", "cast"], FA = ["name", "photo", "bio", "backdrops", "babe", "gender", "country"], BGMAX = 10;
 const bgList = ed => ed && ((ed.backdrops && ed.backdrops.length) ? ed.backdrops : ed.backdrop ? [ed.backdrop] : []) || [];
 let PSYNC = "", PSYNCING = false, PSYNCED = false, PSYNCDIR = false, PDRAFT0 = null, ADRAFT0 = null;
 const hk = s => s.id === "syncdir" ? "syncdir" : "src:" + s.id;
@@ -3089,7 +3100,7 @@ main.addEventListener("click", async e => {
   if (a === "unpickdir") { await idbDelP("syncdir"); PSYNCDIR = false; PSYNC = "Carpeta de sincronización quitada."; render(); return; }
   if (a === "alist") { PLIST = true; return render(); }
   if (a === "alistback") { PLIST = false; return render(); }
-  if (a === "aedit") { const t = stack[stack.length - 1], a0 = actorIdx().get(t.key); PAED = { key: t.key }; ADRAFT = { name: a0 ? a0.name : t.key, photo: a0 ? a0.photo : "", bio: a0 ? a0.bio || "" : "", gender: a0 ? a0.gender || "" : "", backdrops: a0 ? (a0.backdrops || []).slice() : [] }; ADRAFT0 = JSON.parse(JSON.stringify(ADRAFT)); return render(); }
+  if (a === "aedit") { const t = stack[stack.length - 1], a0 = actorIdx().get(t.key); PAED = { key: t.key }; ADRAFT = { name: a0 ? a0.name : t.key, photo: a0 ? a0.photo : "", bio: a0 ? a0.bio || "" : "", gender: a0 ? a0.gender || "" : "", country: a0 ? a0.country || "" : "", backdrops: a0 ? (a0.backdrops || []).slice() : [] }; ADRAFT0 = JSON.parse(JSON.stringify(ADRAFT)); return render(); }
   if (a === "acancel") { PAED = ADRAFT = null; return render(); }
   if (a === "asave") return actorSave();
   if (a === "apick") return main.querySelector("input[data-afile]").click();
@@ -3157,6 +3168,69 @@ main.addEventListener("input", e => {
   if (e.target.id === "pfilter") { PFILTER = e.target.value; if (PFILTER && BR.pers && BR.pers.tab === "all") { BR.pers.tab = "movies"; renderPersonal(); const f2 = $("#pfilter"); if (f2) { f2.focus(); f2.setSelectionRange(f2.value.length, f2.value.length); } return; } persFilter(); }
   if (e.target.id === "afilter") { const q = norm(e.target.value); main.querySelectorAll(".pill[data-q]").forEach(p => p.style.display = !q || p.dataset.q.includes(q) ? "" : "none"); }
 });
+/* ---------- Países de las actrices de Personal (el país sale de la ficha IAFD; si no, se pone a mano) ---------- */
+const CTRY = [
+  ["US", "Estados Unidos", "american,united states,usa,u.s.a,u.s,america"], ["GB", "Reino Unido", "british,english,scottish,welsh,united kingdom,uk,england,scotland,wales,great britain,northern ireland"],
+  ["CA", "Canadá", "canadian,canada"], ["AU", "Australia", "australian,australia"], ["NZ", "Nueva Zelanda", "new zealand,kiwi"], ["IE", "Irlanda", "irish,ireland"],
+  ["DE", "Alemania", "german,germany,deutschland"], ["FR", "Francia", "french,france"], ["ES", "España", "spanish,spain,espana,catalan,basque"], ["IT", "Italia", "italian,italy,italia"],
+  ["PT", "Portugal", "portuguese,portugal"], ["NL", "Países Bajos", "dutch,netherlands,holland,the netherlands"], ["BE", "Bélgica", "belgian,belgium"], ["CH", "Suiza", "swiss,switzerland"],
+  ["AT", "Austria", "austrian,austria"], ["SE", "Suecia", "swedish,sweden"], ["NO", "Noruega", "norwegian,norway"], ["DK", "Dinamarca", "danish,denmark"], ["FI", "Finlandia", "finnish,finland"],
+  ["IS", "Islandia", "icelandic,iceland"], ["PL", "Polonia", "polish,poland"], ["CZ", "Chequia", "czech,czech republic,czechia,czechoslovak"], ["SK", "Eslovaquia", "slovak,slovakia"],
+  ["HU", "Hungría", "hungarian,hungary"], ["RO", "Rumanía", "romanian,romania"], ["BG", "Bulgaria", "bulgarian,bulgaria"], ["RU", "Rusia", "russian,russia"], ["UA", "Ucrania", "ukrainian,ukraine"],
+  ["BY", "Bielorrusia", "belarusian,belarus,byelorussian"], ["LT", "Lituania", "lithuanian,lithuania"], ["LV", "Letonia", "latvian,latvia"], ["EE", "Estonia", "estonian,estonia"],
+  ["HR", "Croacia", "croatian,croatia"], ["RS", "Serbia", "serbian,serbia"], ["SI", "Eslovenia", "slovenian,slovene,slovenia"], ["BA", "Bosnia", "bosnian,bosnia"], ["ME", "Montenegro", "montenegrin,montenegro"],
+  ["MK", "Macedonia del Norte", "macedonian,macedonia"], ["AL", "Albania", "albanian,albania"], ["GR", "Grecia", "greek,greece"], ["TR", "Turquía", "turkish,turkey"], ["CY", "Chipre", "cypriot,cyprus"],
+  ["MD", "Moldavia", "moldovan,moldova"], ["GE", "Georgia", "georgian"], ["AM", "Armenia", "armenian,armenia"], ["KZ", "Kazajistán", "kazakh,kazakhstan"],
+  ["BR", "Brasil", "brazilian,brazil,brasil"], ["AR", "Argentina", "argentinian,argentine,argentina"], ["MX", "México", "mexican,mexico"], ["CO", "Colombia", "colombian,colombia"],
+  ["VE", "Venezuela", "venezuelan,venezuela"], ["CU", "Cuba", "cuban,cuba"], ["CL", "Chile", "chilean,chile"], ["PE", "Perú", "peruvian,peru"], ["UY", "Uruguay", "uruguayan,uruguay"],
+  ["EC", "Ecuador", "ecuadorian,ecuador"], ["BO", "Bolivia", "bolivian,bolivia"], ["PY", "Paraguay", "paraguayan,paraguay"], ["DO", "República Dominicana", "dominican,dominican republic"],
+  ["PR", "Puerto Rico", "puerto rican,puerto rico"], ["CR", "Costa Rica", "costa rican,costa rica"], ["PA", "Panamá", "panamanian,panama"], ["GT", "Guatemala", "guatemalan,guatemala"],
+  ["JP", "Japón", "japanese,japan"], ["CN", "China", "chinese,china"], ["KR", "Corea del Sur", "south korean,korean,south korea,korea"], ["TW", "Taiwán", "taiwanese,taiwan"],
+  ["HK", "Hong Kong", "hong kong"], ["TH", "Tailandia", "thai,thailand"], ["PH", "Filipinas", "filipino,filipina,philippines,philippine"], ["VN", "Vietnam", "vietnamese,vietnam"],
+  ["ID", "Indonesia", "indonesian,indonesia"], ["MY", "Malasia", "malaysian,malaysia"], ["SG", "Singapur", "singaporean,singapore"], ["IN", "India", "indian,india"],
+  ["IL", "Israel", "israeli,israel"], ["IR", "Irán", "iranian,iran"], ["LB", "Líbano", "lebanese,lebanon"], ["EG", "Egipto", "egyptian,egypt"], ["MA", "Marruecos", "moroccan,morocco"],
+  ["ZA", "Sudáfrica", "south african,south africa"], ["NG", "Nigeria", "nigerian,nigeria"], ["JM", "Jamaica", "jamaican,jamaica"], ["LU", "Luxemburgo", "luxembourg,luxembourgish"], ["MT", "Malta", "maltese,malta"]
+];
+const CTRY_ALI = CTRY.map(c => [c[0], c[2].split(",").map(a => new RegExp("(^|[^a-z])" + a.replace(/[.]/g, "\\.") + "($|[^a-z])"))]);
+const CTRY_ST = new Set("alabama,alaska,arizona,arkansas,california,colorado,connecticut,delaware,florida,hawaii,idaho,illinois,indiana,iowa,kansas,kentucky,louisiana,maine,maryland,massachusetts,michigan,minnesota,mississippi,missouri,montana,nebraska,nevada,new hampshire,new jersey,new mexico,new york,north carolina,north dakota,ohio,oklahoma,oregon,pennsylvania,rhode island,south carolina,south dakota,tennessee,texas,utah,vermont,virginia,washington,west virginia,wisconsin,wyoming,washington dc,district of columbia".split(","));
+const ctryName = iso => { const c = CTRY.find(x => x[0] === iso); return c ? c[1] : iso || ""; };
+function ctryFind(txt){
+  const t = norm(String(txt || "")).trim(); if (!t) return "";
+  const byName = CTRY.find(c => norm(c[1]) === t || c[0].toLowerCase() === t); if (byName) return byName[0];
+  return ctryMatch(t) || "";
+}
+function ctryMatch(t){
+  t = " " + norm(t) + " "; let best = null;
+  for (const [iso, res] of CTRY_ALI) for (const r of res) { const m = r.exec(t); if (m && (!best || m.index < best.i)) best = { iso, i: m.index }; }
+  return best ? best.iso : "";
+}
+function ctryAuto(a){
+  const info = (a.babe && a.babe.info) || [], get = re => { const f = info.find(([l]) => re.test(String(l))); return f ? String(f[1]) : ""; };
+  const nat = get(/^(nationality|nacionalidad)$/i); if (nat) { const r = ctryMatch(nat); if (r) return r; }
+  const bp = get(/^(birthplace|lugar de nacimiento|born in)$/i);
+  if (bp) { const segs = bp.split(",").map(x => norm(x).trim()).filter(Boolean); for (let i = segs.length - 1; i >= 0; i--) { if (CTRY_ST.has(segs[i])) return "US"; const r = ctryMatch(segs[i]); if (r) return r; } }
+  return "";
+}
+const ctryOf = a => a.country || ctryAuto(a);
+const ctryFlag = (iso, w) => `<img class="flag" alt="${esc(iso)}" loading="lazy" src="https://flagcdn.com/w${w || 160}/${iso.toLowerCase()}.png" onerror="this.outerHTML='<span class=&quot;flag nf&quot;>${esc(iso)}</span>'">`;
+function ctryHTML(st){
+  const all = [...actorIdx().values()], fem = all.filter(a => a.gender === "f"), unk = all.filter(a => (a.gender || "") === "").length;
+  const by = new Map(); for (const a of fem) { const k = ctryOf(a) || ""; if (!by.has(k)) by.set(k, []); by.get(k).push(a); }
+  const sortA = l => l.sort((a, b) => a.name.localeCompare(b.name, "es", { sensitivity: "base" }));
+  let h = "";
+  if (!fem.length) return `<p class="cs">Todavía no hay actrices clasificadas. Abre una actriz → «✏ Editar actor» → Tipo: Actriz.${unk ? ` Tienes ${unk} actor${unk === 1 ? "" : "es"} sin clasificar.` : ""}</p>`;
+  if (st.ctry !== undefined && st.ctry !== null && st.ctry !== "__all" && (by.has(st.ctry))) {
+    const l = sortA(by.get(st.ctry)), none = st.ctry === "";
+    h += `<button class="btn ghost" data-pctry="__all">← Todos los países</button><h2 style="margin:14px 0 6px;display:flex;align-items:center;gap:12px">${none ? "❓" : ctryFlag(st.ctry, 80)} ${none ? "Sin país" : esc(ctryName(st.ctry))} <span class="cs">(${l.length} actri${l.length === 1 ? "z" : "ces"})</span></h2>`;
+    if (none) h += `<p class="cs">No encontré su país en la ficha IAFD. Abre la actriz → «✏ Editar actor» → «País» para ponerlo a mano.</p>`;
+    return h + `<div class="pills eq" style="--pw:300px">${l.map(actorPill).join("")}</div>`;
+  }
+  const keys = [...by.keys()].sort((a, b) => (a === "") - (b === "") || by.get(b).length - by.get(a).length || ctryName(a).localeCompare(ctryName(b), "es"));
+  h += `<h2 style="margin:6px 0 4px">🌍 Actrices por país <span class="cs">(${fem.length})</span></h2><div class="ctgrid">${keys.map(k => `<button class="ctcard" data-pctry="${esc(k)}">${k ? ctryFlag(k, 320) : '<span class="flag nf" style="font-size:44px">❓</span>'}<b>${k ? esc(ctryName(k)) : "Sin país"}</b><span class="cs">${by.get(k).length} actri${by.get(k).length === 1 ? "z" : "ces"}</span></button>`).join("")}</div>`;
+  if (unk) h += `<p class="cs" style="margin-top:18px">Hay ${unk} sin clasificar que no salen aquí. Si son actrices, ábrelas → «✏ Editar actor» → Tipo: Actriz.</p>`;
+  return h;
+}
+main.addEventListener("click", e => { const c = e.target.closest("[data-pctry]"); if (!c || !PV) return; e.preventDefault(); const st = BR.pers || (BR.pers = { tab: "ctry", sort: "name", dir: 1, genre: "", sug: null }); st.ctry = c.dataset.pctry === "__all" ? null : c.dataset.pctry; renderPersonal(); scrollTo(0, 0); });
 /* ---- actores de Personal ---- */
 const akey = n => norm(n || "").replace(/\s+/g, " ").trim();
 const aphoto = n => ((PV && PV.actors[akey(n)]) || {}).photo || "";
@@ -3164,7 +3238,7 @@ function actorIdx(){
   const m = new Map(), items = PERS ? [...PERS.movies, ...PERS.series] : [];
   const get = (k, nm) => { let a = m.get(k); if (!a) { a = { key: k, name: nm, photo: "", bio: "", backdrops: [], items: [] }; m.set(k, a); } return a; };
   for (const it of items) for (const c of (it.ed && it.ed.cast) || []) { const k = akey(c.n); if (!k) continue; const a = get(k, c.n); if (c.p && !a.photo) a.photo = c.p; if (!a.items.includes(it)) a.items.push(it); }
-  for (const [k, r] of Object.entries(PV.actors)) { const a = get(k, r.name || k); if (r.name) a.name = r.name; if (r.photo) a.photo = r.photo; a.bio = r.bio || ""; a.backdrops = r.backdrops || []; a.babe = r.babe && !r.babe.del ? r.babe : null; a.gender = r.gender || ""; }
+  for (const [k, r] of Object.entries(PV.actors)) { const a = get(k, r.name || k); if (r.name) a.name = r.name; if (r.photo) a.photo = r.photo; a.bio = r.bio || ""; a.backdrops = r.backdrops || []; a.babe = r.babe && !r.babe.del ? r.babe : null; a.gender = r.gender || ""; a.country = r.country || ""; }
   return m;
 }
 function actorPill(a){
@@ -3298,17 +3372,19 @@ function renderActorEdit(){
     <button class="btn ghost" data-pa="armimg">Quitar</button></div></div></div>
     ${bgGallery(d.backdrops || [], "a")}
     <label>Tipo<select id="a_gender"><option value="">Sin clasificar</option><option value="m"${d.gender === "m" ? " selected" : ""}>Actor</option><option value="f"${d.gender === "f" ? " selected" : ""}>Actriz</option></select></label>
+    <label>País (para la pestaña 🌍 Países)<input type="text" id="a_country" list="ctrylist" value="${esc(d.country ? ctryName(d.country) : "")}" placeholder="${(() => { const ac = actorIdx().get(PAED && PAED.key); const au = ac ? ctryAuto(ac) : ""; return au ? "Automático: " + ctryName(au) : "No lo encuentro en IAFD: escríbelo (ej. Hungría)"; })()}" autocomplete="off"><datalist id="ctrylist">${CTRY.map(c => `<option value="${esc(c[1])}">`).join("")}</datalist></label>
+    <p class="cs" style="margin-top:-6px">Déjalo vacío para que salga solo de la ficha IAFD.</p>
     <label>Biografía o notas<textarea id="a_bio" rows="7">${esc(d.bio)}</textarea></label>
     <div class="btns"><button class="btn" data-pa="asave">💾 Guardar</button><button class="btn ghost" data-pa="acancel">Cancelar</button></div></div>`;
 }
-function actorRead(){ const au = main.querySelector("input[data-aurl]"); if (au && httpU(au.value.trim())) ADRAFT.photo = au.value.trim(); ADRAFT.gender = ($("#a_gender") || { value: ADRAFT.gender || "" }).value; ADRAFT.name = ($("#a_name") || {}).value || ADRAFT.name; ADRAFT.bio = ($("#a_bio") || {}).value || ""; }
+function actorRead(){ const au = main.querySelector("input[data-aurl]"); if (au && httpU(au.value.trim())) ADRAFT.photo = au.value.trim(); ADRAFT.gender = ($("#a_gender") || { value: ADRAFT.gender || "" }).value; ADRAFT.name = ($("#a_name") || {}).value || ADRAFT.name; ADRAFT.bio = ($("#a_bio") || {}).value || ""; if ($("#a_country")) ADRAFT.country = ctryFind($("#a_country").value); }
 function actorSave(){
   actorRead(); pendingLinks(ADRAFT, "a"); const d = ADRAFT, oldKey = PAED.key;
   const name = d.name.trim() || oldKey, nk = akey(name);
   const idx = actorIdx(), target = nk !== oldKey ? idx.get(nk) : null, ex = PV.actors[nk] || {};
   const oldA = PV.actors[oldKey] || {}, now = Date.now(), d0 = ADRAFT0 || {};
   const rec = { ...oldA, _f: { ...(oldA._f || {}) } };
-  const nv = { name, gender: d.gender || "", photo: imgOk(d.photo) ? d.photo : "", bio: d.bio.trim(), backdrops: (d.backdrops || []).filter(imgOk).slice(0, BGMAX) };
+  const nv = { name, gender: d.gender || "", country: d.country || "", photo: imgOk(d.photo) ? d.photo : "", bio: d.bio.trim(), backdrops: (d.backdrops || []).filter(imgOk).slice(0, BGMAX) };
   for (const f of FA) { if (f === "babe") continue; const cmp = x => f === "backdrops" ? JSON.stringify(x || []) : String(x == null ? "" : x).trim(); if (cmp(d[f]) !== cmp(d0[f]) || (f === "name" && nk !== oldKey)) { rec[f] = nv[f]; rec._f[f] = now; } else if (!(f in rec)) rec[f] = f === "name" ? name : f === "backdrops" ? [] : ""; }
   rec._t = now;
   if (target) { rec.photo = rec.photo || ex.photo || target.photo || ""; rec.bio = rec.bio || ex.bio || ""; rec.gender = rec.gender || ex.gender || ""; if (!(rec.backdrops || []).length) rec.backdrops = ex.backdrops || target.backdrops || []; }
