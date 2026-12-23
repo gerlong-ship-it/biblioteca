@@ -960,7 +960,7 @@ function brHTML(ctx, items, cardFn, hyd){
   const gens = new Map(); for (const x of items) for (const g of itGenres(x)) gens.set(g, (gens.get(g) || 0) + 1);
   if (gens.size) tabs.push(["gen", ctx === "pers" ? "Etiquetas" : "Géneros"]);
   tabs.push(["fav", "Favoritos"]);
-  if (ctx !== "pers") tabs.push(["atv", "⚠ Apple TV"]);
+  tabs.push(["atv", "⚠ Apple TV"]);
   if (ctx !== "pers") tabs.push(["act", "Actores"], ["dir", "Directores"]);
   if (!tabs.some(t => t[0] === st.tab)) st.tab = "all";
   if (st.genre && !gens.has(st.genre)) st.genre = "";
@@ -1220,7 +1220,7 @@ main.addEventListener("click", e => {
   const el = $("#epInfo"); if (el) el.innerHTML = epInfoHTML(EPINFO[b.dataset.play]); epTech(epById(b.dataset.play));
   if (el) el.scrollIntoView({ block: "nearest", behavior: "smooth" });
 }, true);
-main.addEventListener("mouseover", e => { const b = e.target.closest(".ep"); if (b && EPINFO[b.dataset.play]) { const el = $("#epInfo"); if (el) el.innerHTML = epInfoHTML(EPINFO[b.dataset.play]); epTech(epById(b.dataset.play)); } });
+main.addEventListener("mouseover", e => { const it = stack[stack.length - 1]; if (it && it.pers && it.kind === "series") { const pb = e.target.closest(".eplist .ep"); if (pb) epTech(epById(pb.dataset.play)); return; } const b = e.target.closest(".ep"); if (b && EPINFO[b.dataset.play]) { const el = $("#epInfo"); if (el) el.innerHTML = epInfoHTML(EPINFO[b.dataset.play]); epTech(epById(b.dataset.play)); } });
 main.addEventListener("focusin", e => { const b = e.target.closest(".ep"); if (b && EPINFO[b.dataset.play]) { const el = $("#epInfo"); if (el) el.innerHTML = epInfoHTML(EPINFO[b.dataset.play]); epTech(epById(b.dataset.play)); } });
 const epById = id => { const it = stack[stack.length - 1]; return it && it.eps ? it.eps.find(x => x.id === id) : null; };
 function fmt(s){ s = Math.floor(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(x).padStart(2, "0"); }
@@ -2141,7 +2141,7 @@ $("#settings").addEventListener("click", e => { if (e.target.id === "settings") 
 function toast(m){ const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 3500); }
 
 /* ---------- Versión y actualización ---------- */
-const APP_VERSION = "2026-12-21 a54";
+const APP_VERSION = "2026-12-23 a55";
 async function checkUpdate(msgEl){
   const say = t => { if (msgEl) msgEl.textContent = t; };
   try {
@@ -2467,6 +2467,7 @@ function renderPersDetail(item, keep){
     <div class="meta">${esc(bits)}${ed.rating ? ` · <span class="rate">★ ${(+ed.rating).toFixed(1)}</span>` : ""}</div>
     ${ed.genres && ed.genres.length ? `<div class="gen">${ed.genres.map(g => `<span class="gl" data-pgl="${esc(g)}" title="Ver todo lo de esta etiqueta">${esc(g)}</span>`).join("")}</div>` : ""}
     ${ed.overview ? `<div class="ov">${esc(ed.overview)}</div>` : '<p class="cs">Sin sinopsis todavía. Pulsa «✏ Editar» para escribirla.</p>'}
+    ${!series ? `<div class="tech" id="techBox" data-tid="${esc(item.id)}"></div>` : ""}
     ${p && p.done ? '<div class="seen" style="margin-bottom:10px">✓ Vista</div>' : ""}
     ${first ? `<button class="btn" data-play="${esc(first.id)}">${series ? (persNext(item) ? `▶ Seguir: T${first.season} E${first.ep}` : "▶ Empezar") : (p && !p.done && p.t > 30 ? "▶ Continuar (" + fmt(p.t) + ")" : "▶ Reproducir")}</button>` : ""}
     ${p && !p.done && p.t > 30 ? ` <button class="btn ghost" data-play="${esc(item.id)}" data-start="0">Desde el principio</button>` : ""}
@@ -2476,7 +2477,7 @@ function renderPersDetail(item, keep){
     h += `<div class="epsec"><h2>${item._season === 0 ? "Especiales" : "Temporada " + item._season} <span class="cs">(${eps.length} episodio${eps.length > 1 ? "s" : ""})</span></h2><div class="eplist">${eps.map(e => {
       const pr = progOf(e.entry.path), pct = pr && !pr.done ? Math.round(pr.t / pr.d * 100) : 0;
       return `<button class="ep${pr && pr.done ? " seen" : ""}" data-play="${esc(e.id)}" title="${esc(e.title)}"${pct ? ` style="--pct:${pct}%"` : ""}>${pr && pr.done ? "✓ " : ""}${e.ep ? "Episodio " + e.ep : esc(e.title || "Episodio")}</button>`;
-    }).join("")}</div></div>`;
+    }).join("")}</div><div class="tech" id="epTech" style="margin-top:10px"></div></div>`;
   }
   h += `</div></div></div>`;
   if (ed.cast && ed.cast.length) h += `<h2>Reparto</h2><div class="pills">${ed.cast.map(c => { const ph = c.p || aphoto(c.n); return `<button class="pill" data-pa="actorOpen" data-k="${esc(akey(c.n))}" title="Ver la página de ${esc(c.n)}"><span class="av">${ph ? `<img alt="" src="${esc(ph)}">` : esc((c.n || "?")[0])}</span><span class="tx"><b>${esc(c.n)}</b><span>${esc(c.r || "")}</span></span></button>`; }).join("")}</div>`;
@@ -2486,6 +2487,7 @@ function renderPersDetail(item, keep){
   const slEl = main.querySelector(".hero2 .sl"); if (slEl) slEl._imgs = bgs;
   mountSliders(main);
   persHydrate();
+  if (!series) setTimeout(() => techLoad(item), 0); else if (first && first.entry) setTimeout(() => epTech(first), 0);
   if (!keep) scrollTo(0, 0);
 }
 /* ---- editor manual ---- */
@@ -2937,7 +2939,7 @@ async function techCloudPush(quiet){
     const items = {}; let n = 0;
     for (const [k, v] of Object.entries(remote)) { const nk = k.includes("/") ? techKeyOf(k) : k; if (v && v.v !== undefined) { const c = { ...v }; delete c.st; items[nk] = c; } }
     const db = await idb(); const keys = await new Promise(r => { const q = db.transaction("kv").objectStore("kv").getAllKeys(); q.onsuccess = () => r(q.result); q.onerror = () => r([]); });
-    for (const k of keys) if (typeof k === "string" && k.startsWith("tech:")) { const v = await idbGet(k); if (v && v.v !== undefined) { const c = { ...v }; delete c.st; items[techKeyOf(k.slice(5))] = c; n++; } }
+    for (const k of keys) if (typeof k === "string" && k.startsWith("tech:") && !k.startsWith("tech:§P")) { const v = await idbGet(k); if (v && v.v !== undefined) { const c = { ...v }; delete c.st; items[techKeyOf(k.slice(5))] = c; n++; } }
     await dbxUploadText(path, JSON.stringify({ v: 1, at: Date.now(), items }), rev);
     if (!quiet) cmsg("✓ Guardado en Dropbox: " + Object.keys(items).length + " archivos leídos (" + n + " de este aparato). Archivo: " + path);
   } catch(e) { const sc = /missing_scope|insufficient_scope|files\.content\.write/.test(String(e.message || e)); if (!quiet) { if (sc) { try { openSettings("⚠ El Dropbox de este aparato solo puede leer, y para guardar necesita un permiso nuevo. Pulsa «1. Autorizar en Dropbox», acepta el permiso, pega el código y pulsa «2. Conectar». Luego vuelve a «⚠ Apple TV» y repite.", "dbx"); } catch(e2) { toast("Hay que volver a conectar Dropbox en ⚙ Ajustes (pasos 1 y 2)."); } } else cmsg("✗ No pude guardar en Dropbox: " + String(e.message || e).slice(0, 120), true); } }
@@ -2960,9 +2962,9 @@ async function techCloudPull(){
 const cmsg = (m, err) => { SCAN.cmsg = m; SCAN.cerr = !!err; toast(m); try { scanUI(); } catch(e) {} };
 const SCAN = { run: false, cmsg: "", cerr: false, q: [], done: 0, total: 0, errs: 0, last: "", fail: 0 };
 const itemFlag = x => x.kind === "movie" ? !!(x.entry && tBad(x.entry)) : x.kind === "series" ? x.eps.some(e => e.entry && tBad(e.entry)) : false;
-function scanEntries(){ const out = []; for (const m of LIB.movies) if (m.entry) out.push(m.entry); for (const sr of LIB.series) for (const e of sr.eps) if (e.entry) out.push(e.entry); return out; }
+function scanEntries(){ const out = []; if (view === "personal") { if (PERS) { for (const m of PERS.movies) if (m.entry) out.push(m.entry); for (const sr of PERS.series) for (const e of sr.eps) if (e.entry) out.push(e.entry); } return out; } for (const m of LIB.movies) if (m.entry) out.push(m.entry); for (const sr of LIB.series) for (const e of sr.eps) if (e.entry) out.push(e.entry); return out; }
 const failOf = en => { const f = FAILS.get(en.path); return f && f.st === tStamp(en) ? f : null; };
-const itemOfPath = () => { const m = new Map(); for (const x of LIB.movies) if (x.entry) m.set(x.entry.path, { it: x, t: itTitle(x) }); for (const sr of LIB.series) for (const e of sr.eps) if (e.entry) m.set(e.entry.path, { it: sr, t: itTitle(sr) + " · T" + e.season + " E" + e.ep }); return m; };
+const itemOfPath = () => { const m = new Map(); if (view === "personal") { if (PERS) { for (const x of PERS.movies) if (x.entry) m.set(x.entry.path, { it: x, t: pT(x) }); for (const sr of PERS.series) for (const e of sr.eps) if (e.entry) m.set(e.entry.path, { it: sr, t: pT(sr) + " · T" + e.season + " E" + e.ep }); } return m; } for (const x of LIB.movies) if (x.entry) m.set(x.entry.path, { it: x, t: itTitle(x) }); for (const sr of LIB.series) for (const e of sr.eps) if (e.entry) m.set(e.entry.path, { it: sr, t: itTitle(sr) + " · T" + e.season + " E" + e.ep }); return m; };
 function scanHTML(){
   const all = scanEntries(), known = all.filter(tKnown).length, tot = all.length, pct = tot ? Math.round(known / tot * 100) : 0;
   const fl = all.filter(failOf), tr = fl.filter(e => !techPerm(failOf(e).m)).length;
@@ -2972,12 +2974,12 @@ function scanHTML(){
   <div class="scanbar"><i style="width:${pct}%"></i></div><div class="cs" id="scanTxt">${known} de ${tot} leídos${SCAN.last ? " · " + esc(SCAN.last) : ""}</div>
   ${fl.length ? `<button type="button" class="flink" data-scan="fails">⚠ ${fl.length} no legibles — ${SCAN.showF ? "ocultar lista ▲" : "ver cuáles y por qué ▼"}</button>` : ""}${list}
   ${SCAN.cmsg ? `<div class="cs" style="margin:8px 0;padding:8px 10px;border-radius:8px;background:rgba(255,255,255,.07);color:${SCAN.cerr ? "#ff9b8f" : "#9ae09a"}">${esc(SCAN.cmsg)}</div>` : ""}
-  <div class="btns"><button class="btn ghost" data-scan="cloudpull">☁ Traer lo leído de Dropbox</button> <button class="btn ghost" data-scan="cloudpush">☁ Guardar lo leído en Dropbox</button></div>
+  ${view === "personal" ? "" : `<div class="btns"><button class="btn ghost" data-scan="cloudpull">☁ Traer lo leído de Dropbox</button> <button class="btn ghost" data-scan="cloudpush">☁ Guardar lo leído en Dropbox</button></div>`}
   <div class="btns"><button class="btn" data-scan="${SCAN.run ? "pause" : "start"}">${SCAN.run ? "⏸ Pausar" : known && known + fl.length < tot ? "▶ Seguir escaneando" : "▶ Escanear todas"}</button></div></div>`;
 }
 function scanUI(){ const b = $("#scanBox"); if (b) { const op = b.querySelector("details") && b.querySelector("details").open; const w = document.createElement("div"); w.innerHTML = scanHTML(); if (op && w.querySelector("details")) w.querySelector("details").open = true; b.replaceWith(w.firstChild); } }
 async function scanRun(retry){
-  if (SCAN.run || !LIB) return; SCAN.run = true; SCAN.last = "";
+  if (SCAN.run || (view === "personal" ? !PERS : !LIB)) return; SCAN.run = true; SCAN.last = "";
   for (const [k, f] of [...FAILS]) if (techTrans(f.m) || (retry && !techPerm(f.m))) { FAILS.delete(k); idbDel("techfail:" + k); }
   let consec = 0;
   const q = scanEntries().filter(e => !tKnown(e) && !failOf(e)); let i = 0, tick = 0;
@@ -2995,7 +2997,7 @@ async function scanRun(retry){
     }
   };
   await Promise.all([worker(), worker()]);
-  const wasRun = SCAN.run; SCAN.run = false; if (wasRun && i >= q.length) SCAN.last = "Terminado"; techCloudPush(true);
+  const wasRun = SCAN.run; SCAN.run = false; if (wasRun && i >= q.length) SCAN.last = "Terminado"; if (view !== "personal") techCloudPush(true);
   if (BRD && BR[BRD.ctx] && BR[BRD.ctx].tab === "atv") brRerender(); else scanUI();
 }
 main.addEventListener("click", e => { const fo = e.target.closest("[data-failopen]"); if (fo) { e.preventDefault(); const it = findById(fo.dataset.failopen); if (it) { stack.push(it); render(); } return; } const b = e.target.closest("[data-scan]"); if (!b) return; if (b.dataset.scan === "start") scanRun(); else if (b.dataset.scan === "retry") scanRun(true); else if (b.dataset.scan === "cloudpull") techCloudPull(); else if (b.dataset.scan === "cloudpush") techCloudPush(); else if (b.dataset.scan === "fails") { SCAN.showF = !SCAN.showF; scanUI(); } else { SCAN.run = false; SCAN.last = "Pausado"; } });
