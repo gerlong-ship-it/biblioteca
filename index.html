@@ -1236,6 +1236,7 @@ main.addEventListener("focusin", e => { const b = e.target.closest(".ep"); if (b
 const epById = id => { const it = stack[stack.length - 1]; return it && it.eps ? it.eps.find(x => x.id === id) : null; };
 function fmt(s){ s = Math.floor(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(x).padStart(2, "0"); }
 
+main.addEventListener("click", e => { const rb = e.target.closest("[data-arole]"); if (!rb || !stack.length) return; const t = stack[stack.length - 1]; if (!t.pid) return; t.role = rb.dataset.arole; renderActor(t, true); });
 main.addEventListener("change", e => {
   if (e.target.id === "onlyOwn" && stack.length) { const t = stack[stack.length - 1]; t.only = e.target.checked; renderActor(t, true); }
 });
@@ -1550,7 +1551,7 @@ function castHTML(m){
   return `<h2>Reparto</h2><div class="pills castbox">${m.cast.map(c => `<a class="pill" href="https://www.themoviedb.org/person/${c.id}" data-person="${c.id}" data-name="${esc(c.n)}" data-photo="${esc(c.p || "")}" title="Ver sus películas en tu biblioteca (Ctrl+clic: abrir en TheMovieDB)"><span class="av">${c.p ? `<img alt="" loading="lazy" src="${IMG}w185${c.p}">` : esc((c.n || "?")[0])}</span><span class="tx"><b>${esc(c.n)}</b><span>${esc(c.c || "")}</span></span></a>`).join("")}</div>`;
 }
 async function ensurePerson(id){
-  const ck = `person4:${id}:${getLang()}`;
+  const ck = `person5:${id}:${getLang()}`;
   let d = await idbGet(ck);
   if (!d) {
     const r = await limit(() => tmdb("/person/" + id, { append_to_response: "combined_credits" }));
@@ -1562,12 +1563,12 @@ async function ensurePerson(id){
       if (c.media_type === "tv" && (c.genre_ids || []).some(g => g === 10767 || g === 10763 || g === 10764)) continue; // tertulias, noticias, reality
       if (/\b(self|themselves|himself|herself)\b/i.test(c.character || "")) continue;
       seen.add(k);
-      works.push({ t: c.media_type, id: c.id, ti: c.title || c.name || "", po: c.poster_path || "", bd: c.backdrop_path || "", y: ((c.release_date || c.first_air_date || "") + "").slice(0, 4), ch: c.character || "" });
+      works.push({ t: c.media_type, id: c.id, ti: c.title || c.name || "", po: c.poster_path || "", bd: c.backdrop_path || "", y: ((c.release_date || c.first_air_date || "") + "").slice(0, 4), ch: c.character || "", ac: 1 });
     }
     for (const c of (r.combined_credits && r.combined_credits.crew) || []) {
       if (c.job !== "Director" || (c.media_type !== "movie" && c.media_type !== "tv")) continue;
-      const k = c.media_type + c.id; if (seen.has(k)) continue; seen.add(k);
-      works.push({ t: c.media_type, id: c.id, ti: c.title || c.name || "", po: c.poster_path || "", bd: c.backdrop_path || "", y: ((c.release_date || c.first_air_date || "") + "").slice(0, 4), ch: "Director" });
+      const k = c.media_type + c.id; if (seen.has(k)) { const w0 = works.find(w => w.t + w.id === k); if (w0) w0.dr = 1; continue; } seen.add(k);
+      works.push({ t: c.media_type, id: c.id, ti: c.title || c.name || "", po: c.poster_path || "", bd: c.backdrop_path || "", y: ((c.release_date || c.first_air_date || "") + "").slice(0, 4), ch: "Director", dr: 1 });
     }
     d = { id: r.id, name: r.name, bio: r.biography, born: r.birthday, place: r.place_of_birth, photo: r.profile_path, works };
     await idbSet(ck, d);
@@ -1648,7 +1649,12 @@ function renderActor(a, keep){
     const own = new Map();
     for (const x of LIB.movies) { const id = x.tmdb || (x.meta && x.meta.id); if (id) own.set("movie" + id, x); }
     for (const x of LIB.series) { const id = x.tmdb || (x.meta && x.meta.id); if (id) own.set("tv" + id, x); }
-    const all = d.works.slice().sort((x, y) => (+y.y || 0) - (+x.y || 0) || x.ti.localeCompare(y.ti));
+    const ordW = l => l.sort((x, y) => (+y.y || 0) - (+x.y || 0) || x.ti.localeCompare(y.ti));
+    const allW = ordW(d.works.slice()), nA = allW.filter(w => w.ac).length, nD = allW.filter(w => w.dr).length, both = nA && nD;
+    const ownN = f => allW.filter(w => f(w) && own.has(w.t + w.id)).length;
+    if (both && !a.role) a.role = ownN(w => w.dr) > ownN(w => w.ac) ? "dr" : "ac";
+    const role = both ? a.role : "";
+    const all = role ? allW.filter(w => w[role]) : allW;
     const mine = all.filter(w => own.has(w.t + w.id)).length;
     const list = a.only ? all.filter(w => own.has(w.t + w.id)) : all;
     const sec = (title, t) => {
@@ -1656,6 +1662,7 @@ function renderActor(a, keep){
       if (!l.length) return "";
       return `<h2 class="fsec">${title} <span class="cs">(${allT.length} · <span style="color:var(--accent)">${mineT} en tu biblioteca</span>)</span></h2><div class="grid">${l.map(w => own.has(w.t + w.id) ? card(own.get(w.t + w.id)) : extCard(w)).join("")}</div>`;
     };
+    if (both) h += `<div class="subnav" style="margin:14px 0 4px"><button data-arole="dr" class="${role === "dr" ? "on" : ""}">🎬 Director (${nD}) · ${ownN(w => w.dr)} en tu biblioteca</button><button data-arole="ac" class="${role === "ac" ? "on" : ""}">🎭 Actor (${nA}) · ${ownN(w => w.ac)} en tu biblioteca</button></div>`;
     h += `<div class="fh"><h2 style="margin:0">Filmografía <span class="cs">(${all.length})</span> · En tu biblioteca <span class="cs" style="color:var(--accent)">(${mine})</span></h2>
       <label class="sw"><input type="checkbox" id="onlyOwn" ${a.only ? "checked" : ""}> Solo las que tengo</label></div>
       <p class="cs">En color: las que tienes y puedes reproducir. En blanco y negro: las que no tienes (al pulsarlas ves su ficha).</p>` +
@@ -2152,7 +2159,7 @@ $("#settings").addEventListener("click", e => { if (e.target.id === "settings") 
 function toast(m){ const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 3500); }
 
 /* ---------- Versión y actualización ---------- */
-const APP_VERSION = "2026-12-23 a56";
+const APP_VERSION = "2026-12-24 a58";
 async function checkUpdate(msgEl){
   const say = t => { if (msgEl) msgEl.textContent = t; };
   try {
@@ -3225,11 +3232,12 @@ function ctryHTML(st){
     if (none) h += `<p class="cs">No encontré su país en la ficha IAFD. Abre la actriz → «✏ Editar actor» → «País» para ponerlo a mano.</p>`;
     return h + `<div class="pills eq" style="--pw:300px">${l.map(actorPill).join("")}</div>`;
   }
-  const keys = [...by.keys()].sort((a, b) => (a === "") - (b === "") || by.get(b).length - by.get(a).length || ctryName(a).localeCompare(ctryName(b), "es"));
-  h += `<h2 style="margin:6px 0 4px">🌍 Actrices por país <span class="cs">(${fem.length})</span></h2><div class="ctgrid">${keys.map(k => `<button class="ctcard" data-pctry="${esc(k)}">${k ? ctryFlag(k, 320) : '<span class="flag nf" style="font-size:44px">❓</span>'}<b>${k ? esc(ctryName(k)) : "Sin país"}</b><span class="cs">${by.get(k).length} actri${by.get(k).length === 1 ? "z" : "ces"}</span></button>`).join("")}</div>`;
+  const alfa = st.ctrySort === "az", keys = [...by.keys()].sort((a, b) => (a === "") - (b === "") || (alfa ? 0 : by.get(b).length - by.get(a).length) || ctryName(a).localeCompare(ctryName(b), "es"));
+  h += `<h2 style="margin:6px 0 4px">🌍 Actrices por país <span class="cs">(${fem.length})</span></h2><select data-ctrysort title="Ordenar"><option value="n"${alfa ? "" : " selected"}>Por cantidad</option><option value="az"${alfa ? " selected" : ""}>Alfabético (A-Z)</option></select><div class="ctgrid">${keys.map(k => `<button class="ctcard" data-pctry="${esc(k)}">${k ? ctryFlag(k, 320) : '<span class="flag nf" style="font-size:44px">❓</span>'}<b>${k ? esc(ctryName(k)) : "Sin país"}</b><span class="cs">${by.get(k).length} actri${by.get(k).length === 1 ? "z" : "ces"}</span></button>`).join("")}</div>`;
   if (unk) h += `<p class="cs" style="margin-top:18px">Hay ${unk} sin clasificar que no salen aquí. Si son actrices, ábrelas → «✏ Editar actor» → Tipo: Actriz.</p>`;
   return h;
 }
+main.addEventListener("change", e => { const c = e.target.closest("[data-ctrysort]"); if (!c || !PV) return; const st = BR.pers || (BR.pers = { tab: "ctry", sort: "name", dir: 1, genre: "", sug: null }); st.ctrySort = c.value; renderPersonal(); });
 main.addEventListener("click", e => { const c = e.target.closest("[data-pctry]"); if (!c || !PV) return; e.preventDefault(); const st = BR.pers || (BR.pers = { tab: "ctry", sort: "name", dir: 1, genre: "", sug: null }); st.ctry = c.dataset.pctry === "__all" ? null : c.dataset.pctry; renderPersonal(); scrollTo(0, 0); });
 /* ---- actores de Personal ---- */
 const akey = n => norm(n || "").replace(/\s+/g, " ").trim();
